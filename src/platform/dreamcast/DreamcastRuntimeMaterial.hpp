@@ -6,13 +6,18 @@
 
 #include "PlatformMaterialAsset.hpp"
 #include "RuntimeMaterial.hpp"
+#include <memory>
+class IContentStreamSource;
 
 namespace helengine::dreamcast {
+
+class DreamcastRuntimeTexture;
 
 class DreamcastRuntimeMaterial final : public ::RuntimeMaterial {
 public:
     /// Copies the validated borrowed platform asset; the caller retains ownership.
-    static DreamcastRuntimeMaterial* Create(const ::PlatformMaterialAsset& asset);
+    static DreamcastRuntimeMaterial* Create(const ::PlatformMaterialAsset& asset,
+                                             ::IContentStreamSource* source = nullptr);
 
     ~DreamcastRuntimeMaterial() override;
 
@@ -22,10 +27,12 @@ public:
 
     /// True when the authored material asks for per-vertex lighting.
     bool lit() const noexcept;
+    const SpriteTexture* texture() const noexcept;
 
 private:
     DreamcastRuntimeMaterial();
 
+    std::shared_ptr<DreamcastRuntimeTexture> texture_;
     ColorRgba color_{};
     bool disposed_ = false;
     bool lit_ = false;

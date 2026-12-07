@@ -72,6 +72,7 @@ struct AuthoredDrawState {
     ColorRgba materialColor;
     // True when the bound material asks for lighting; requires mesh.hasNormals.
     bool lit;
+    const SpriteTexture* texture = nullptr;
 };
 
 enum class AuthoredFrameStatus : std::uint8_t {
@@ -100,6 +101,7 @@ enum class AuthoredFrameStatus : std::uint8_t {
     InvalidRoundedRect,
     InvalidGlyph,
     InvalidViewport,
+    TooManyDrawables,
 };
 
 const char* authoredFrameStatusName(AuthoredFrameStatus status) noexcept;
@@ -128,7 +130,7 @@ public:
                          const ColorRgba& clearColor) noexcept = 0;
 };
 
-/// Assembles one authored frame from exactly one camera and one drawable,
+/// Assembles one authored frame from one camera and bounded ordered drawables,
 /// validates every input before any packet can be produced, and presents the
 /// resulting geometry to a sink at most once. Storage is allocated once at
 /// construction; frames reuse it.
@@ -145,7 +147,7 @@ public:
     AuthoredFrameStatus addGlyph(const AuthoredGlyphState& glyph) noexcept;
     void latchFailure(AuthoredFrameStatus status) noexcept;
     AuthoredFrameStatus present(IAuthoredFrameSink& sink) noexcept;
-    // Empty PVR submission for an active scene transition; never fabricates a camera.
+    // Geometry-free PVR submission with validated screen overlays; never fabricates a camera.
     AuthoredFrameStatus presentEmptyTransition(IAuthoredFrameSink& sink, const ColorRgba& clearColor) noexcept;
 
     const AuthoredFrameSummary& summary() const noexcept;
@@ -157,10 +159,10 @@ private:
     static constexpr std::uint16_t kMaxVertices = 64;
 
     std::unique_ptr<GeometryFrame> frame_;
-    SourceVertex coloredVertices_[kMaxVertices]{};
+    std::unique_ptr<SourceVertex[]> coloredVertices_;
     AuthoredCameraState camera_{};
     AuthoredLightState lights_{};
-    AuthoredDrawState drawable_{};
+    std::unique_ptr<AuthoredDrawState[]> drawables_;
     std::unique_ptr<AuthoredOverlayFrame> overlay_;
     AuthoredFrameSummary summary_{};
     float viewportWidth_ = 0.0f;

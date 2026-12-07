@@ -260,5 +260,23 @@ host-test:
 	$(BUILD_ROOT)/dreamcast-rounded-rect-geometry-tests
 	$(BUILD_ROOT)/dreamcast-text-layout-tests
 
+	$(HOST_CXX) -std=c++17 -Wall -Wextra -Werror -Isrc tests/native/DreamcastMultiDrawableTests.cpp src/platform/dreamcast/DreamcastAuthoredFrame.cpp src/platform/dreamcast/DreamcastAuthoredTransform.cpp src/platform/dreamcast/DreamcastGeometryPipeline.cpp src/platform/dreamcast/DreamcastCubeMesh.cpp -o $(BUILD_ROOT)/DreamcastMultiDrawableTests
+	$(BUILD_ROOT)/DreamcastMultiDrawableTests
+
+	$(HOST_CXX) -std=c++17 -Wall -Wextra -Werror -Isrc tests/native/DreamcastGalleryDemandTests.cpp src/platform/dreamcast/DreamcastAuthoredFrame.cpp src/platform/dreamcast/DreamcastAuthoredTransform.cpp src/platform/dreamcast/DreamcastGeometryPipeline.cpp -o $(BUILD_ROOT)/DreamcastGalleryDemandTests
+	$(BUILD_ROOT)/DreamcastGalleryDemandTests
+
+	$(HOST_CXX) -std=c++17 -Wall -Wextra -Werror -Isrc tests/native/DreamcastUvTransportTests.cpp src/platform/dreamcast/DreamcastGeometryPipeline.cpp -o $(BUILD_ROOT)/DreamcastUvTransportTests
+	$(BUILD_ROOT)/DreamcastUvTransportTests
+
+	$(HOST_CXX) -std=c++17 -Wall -Wextra -Werror -Isrc tests/native/DreamcastFrameBudgetTests.cpp  -o $(BUILD_ROOT)/DreamcastFrameBudgetTests
+	$(BUILD_ROOT)/DreamcastFrameBudgetTests
+
+	$(HOST_CXX) -std=c++17 -Wall -Wextra -Werror -Isrc -Itests/native/stubs tests/native/DreamcastNativeSubmissionTests.cpp src/platform/dreamcast/DreamcastRasterRenderer.cpp src/platform/dreamcast/DreamcastOverlayValidation.cpp src/platform/dreamcast/DreamcastRoundedRectGeometry.cpp -o $(BUILD_ROOT)/DreamcastNativeSubmissionTests
+	$(BUILD_ROOT)/DreamcastNativeSubmissionTests
+
+	$(HOST_CXX) -std=c++17 -Wall -Wextra -Werror -Isrc -Itests/native/stubs -DHELENGINE_DREAMCAST_HAS_GENERATED_CORE tests/native/DreamcastTextureRetirementTests.cpp src/platform/dreamcast/DreamcastRuntimeTexture.cpp src/platform/dreamcast/DreamcastTextureFormat.cpp src/platform/dreamcast/DreamcastRasterRenderer.cpp src/platform/dreamcast/DreamcastOverlayValidation.cpp src/platform/dreamcast/DreamcastRoundedRectGeometry.cpp -o $(BUILD_ROOT)/DreamcastTextureRetirementTests
+	$(BUILD_ROOT)/DreamcastTextureRetirementTests
+
 clean:
 	-rm -rf "$(OBJ_ROOT)" "$(ELF)" "$(MAP)"

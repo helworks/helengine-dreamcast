@@ -76,6 +76,17 @@ void validateAsset(const ::ModelAsset& asset, std::uint32_t indexCount) {
             throw std::invalid_argument("Dreamcast model positions must be finite.");
         }
     }
+    if (asset.TexCoords != nullptr && asset.TexCoords->get_Length() != 0) {
+        if (asset.TexCoords->get_Length() != asset.Positions->get_Length()) {
+            throw std::invalid_argument("Dreamcast model UV count must match its position count.");
+        }
+        for (int32_t index = 0; index < asset.TexCoords->get_Length(); ++index) {
+            const auto& uv = (*asset.TexCoords)[index];
+            if (!finite(uv.X) || !finite(uv.Y)) {
+                throw std::invalid_argument("Dreamcast model UV coordinates must be finite.");
+            }
+        }
+    }
     if (asset.Normals != nullptr && asset.Normals->get_Length() != 0) {
         if (asset.Normals->get_Length() != asset.Positions->get_Length()) {
             throw std::invalid_argument("Dreamcast model normal count must match its position count.");
@@ -117,6 +128,7 @@ void DreamcastRuntimeModel::Dispose() {
     vertexCount_ = 0;
     triangleCount_ = 0;
     hasNormals_ = false;
+    hasTexCoords_ = false;
     ::ModelAsset* rawAsset = get_RawModelAsset();
     if (rawAsset != nullptr) {
         if (rawAsset->FormerAuthoringAssetIds != nullptr &&
@@ -129,7 +141,7 @@ void DreamcastRuntimeModel::Dispose() {
 }
 
 MeshView DreamcastRuntimeModel::meshView() const noexcept {
-    return MeshView{vertices_, vertexCount_, triangles_, triangleCount_, hasNormals_};
+    return MeshView{vertices_, vertexCount_, triangles_, triangleCount_, hasNormals_, hasTexCoords_};
 }
 
 DreamcastRuntimeModel* DreamcastRuntimeModel::CreateOwned(::ModelAsset* asset) {
@@ -156,6 +168,8 @@ DreamcastRuntimeModel* DreamcastRuntimeModel::CreateOwned(::ModelAsset* asset) {
         runtime->triangles_ = new TriangleIndex[runtime->triangleCount_]();
         runtime->hasNormals_ = assetLease.value->Normals != nullptr &&
                                assetLease.value->Normals->get_Length() == runtime->vertexCount_;
+        runtime->hasTexCoords_ = assetLease.value->TexCoords != nullptr &&
+                                 assetLease.value->TexCoords->get_Length() == runtime->vertexCount_;
         for (std::uint16_t index = 0; index < runtime->vertexCount_; ++index) {
             const ::float3& position = (*assetLease.value->Positions)[index];
             SourceVertex vertex{{static_cast<float>(position.X), static_cast<float>(position.Y), static_cast<float>(position.Z)},
@@ -164,6 +178,11 @@ DreamcastRuntimeModel* DreamcastRuntimeModel::CreateOwned(::ModelAsset* asset) {
             if (runtime->hasNormals_) {
                 const ::float3& normal = (*assetLease.value->Normals)[index];
                 vertex.normal = Vec3{static_cast<float>(normal.X), static_cast<float>(normal.Y), static_cast<float>(normal.Z)};
+            }
+            if (runtime->hasTexCoords_) {
+                const auto& uv = (*assetLease.value->TexCoords)[index];
+                vertex.u = static_cast<float>(uv.X);
+                vertex.v = static_cast<float>(uv.Y);
             }
             runtime->vertices_[index] = vertex;
         }

@@ -13,6 +13,8 @@
 #include "FontAsset.hpp"
 #include "FontChar.hpp"
 #include "FontInfo.hpp"
+#include "RenderCommandList2D.hpp"
+#include "RenderCommand2DType.hpp"
 #include "ICamera.hpp"
 #include "IContentStreamSource.hpp"
 #include "IDrawable2D.hpp"
@@ -201,6 +203,44 @@ void DreamcastRenderManager2D::Draw() {
             continue;
         }
         queue->VisitOrdered(&collector);
+    }
+}
+
+void DreamcastRenderManager2D::DrawDebugBuildIndicator(int32_t physicalWidth, int32_t physicalHeight) {
+    ::RenderCommandList2D* commands = BuildDebugBuildIndicatorCommands(physicalWidth, physicalHeight);
+    if (commands == nullptr) return;
+    if (assembler_ == nullptr) throw std::runtime_error("Dreamcast indicator requires the active frame assembler.");
+    for (int32_t index = 0; index < commands->get_Count(); ++index) {
+        if (commands->GetCommandType(index) == ::RenderCommand2DType::RoundedRect) {
+            const int32_t payload = commands->GetRoundedRectPayloadIndex(index);
+            const ::float4 bounds = commands->GetRoundedRectBounds(payload);
+            const ::byte4 color = commands->GetRoundedRectFillColor(payload);
+            AuthoredRoundedRectState rect{};
+            rect.destinationX = static_cast<float>(bounds.X);
+            rect.destinationY = static_cast<float>(bounds.Y);
+            rect.destinationWidth = static_cast<float>(bounds.Z);
+            rect.destinationHeight = static_cast<float>(bounds.W);
+            rect.fillColor = {unitFromByte(color.X), unitFromByte(color.Y), unitFromByte(color.Z), unitFromByte(color.W)};
+            if (assembler_->addRoundedRect(rect) != AuthoredFrameStatus::Ok) return;
+        } else if (commands->GetCommandType(index) == ::RenderCommand2DType::GlyphQuad) {
+            const int32_t payload = commands->GetGlyphQuadPayloadIndex(index);
+            auto* atlas = dynamic_cast<DreamcastRuntimeTexture*>(commands->GetGlyphQuadTexture(payload));
+            if (atlas == nullptr || atlas->get_IsDisposed()) {
+                assembler_->latchFailure(AuthoredFrameStatus::InvalidGlyph);
+                return;
+            }
+            const ::float4 bounds = commands->GetGlyphQuadBounds(payload);
+            const ::float4 source = commands->GetGlyphQuadSourceRect(payload);
+            const ::byte4 color = commands->GetGlyphQuadColor(payload);
+            const SpriteTexture& texture = atlas->spriteTexture();
+            const SpriteSourceSpan span = spriteSourceSpan(
+                {static_cast<float>(source.X), static_cast<float>(source.Y), static_cast<float>(source.Z), static_cast<float>(source.W)},
+                texture.usedWidth, texture.usedHeight, texture.paddedSide);
+            const AuthoredGlyphState glyph{static_cast<float>(bounds.X), static_cast<float>(bounds.Y),
+                static_cast<float>(bounds.Z), static_cast<float>(bounds.W), span.u0, span.v0, span.u1, span.v1, &texture,
+                {unitFromByte(color.X), unitFromByte(color.Y), unitFromByte(color.Z), unitFromByte(color.W)}};
+            if (assembler_->addGlyph(glyph) != AuthoredFrameStatus::Ok) return;
+        }
     }
 }
 

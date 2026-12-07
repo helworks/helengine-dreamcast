@@ -15,6 +15,8 @@ constexpr std::uint8_t kClipVertexCapacity = 5;
 struct ClipVertex {
     Vec3 position;
     ColorRgba color;
+    float u;
+    float v;
 };
 
 bool finite(float value) noexcept {
@@ -51,7 +53,8 @@ bool sameVertex(const ClipVertex& a, const ClipVertex& b) noexcept {
            approximatelyEqual(a.color.r, b.color.r) &&
            approximatelyEqual(a.color.g, b.color.g) &&
            approximatelyEqual(a.color.b, b.color.b) &&
-           approximatelyEqual(a.color.a, b.color.a);
+           approximatelyEqual(a.color.a, b.color.a) &&
+           approximatelyEqual(a.u, b.u) && approximatelyEqual(a.v, b.v);
 }
 
 bool appendUnique(ClipVertex* polygon,
@@ -80,6 +83,8 @@ ClipVertex interpolate(const ClipVertex& a, const ClipVertex& b, float t) noexce
             a.color.b + (b.color.b - a.color.b) * t,
             a.color.a + (b.color.a - a.color.a) * t,
         },
+        a.u + (b.u - a.u) * t,
+        a.v + (b.v - a.v) * t,
     };
 }
 
@@ -112,6 +117,8 @@ ProjectedVertex projectVertex(const ClipVertex& vertex,
         config.viewportHeight * 0.5f - focalLength * vertex.position.y * reciprocalDepth,
         reciprocalDepth,
         vertex.color,
+        vertex.u,
+        vertex.v,
     };
 }
 
@@ -125,7 +132,7 @@ float projectedArea(const ProjectedTriangle& triangle) noexcept {
 bool finite(const ProjectedTriangle& triangle) noexcept {
     for (const ProjectedVertex& vertex : triangle.vertices) {
         if (!finite(vertex.x) || !finite(vertex.y) || !finite(vertex.z) ||
-            vertex.z <= 0.0f || !finite(vertex.color)) {
+            vertex.z <= 0.0f || !finite(vertex.color) || !finite(vertex.u) || !finite(vertex.v)) {
             return false;
         }
     }
@@ -140,6 +147,7 @@ void resetGeometryFrame(GeometryFrame& frame) noexcept {
     frame.clippedTriangleCount = 0;
     frame.emittedVertexCount = 0;
     frame.overflow = false;
+    frame.batchCount = 0;
 }
 
 GeometryStatus processGeometry(const MeshView& mesh,
@@ -147,28 +155,51 @@ GeometryStatus processGeometry(const MeshView& mesh,
                                const GeometryConfig& config,
                                GeometryFrame& output) noexcept {
     resetGeometryFrame(output);
+    return appendGeometry(mesh, cameraFromModel, config, output);
+}
 
+GeometryStatus appendGeometry(const MeshView& mesh,
+                              const Matrix4x4& cameraFromModel,
+                              const GeometryConfig& config,
+                              GeometryFrame& output) noexcept {
+    const auto fail = [&output](GeometryStatus status) noexcept {
+        resetGeometryFrame(output);
+        output.overflow = status == GeometryStatus::OutputCapacityExceeded;
+        return status;
+    };
+    if (output.overflow || output.triangleCount > GeometryFrame::kMaxTriangles ||
+        output.batchCount > GeometryFrame::kMaxBatches ||
+        output.emittedVertexCount != output.triangleCount * 3u) {
+        return fail(GeometryStatus::OutputCapacityExceeded);
+    }
     if (!validConfig(config)) {
-        return GeometryStatus::InvalidConfig;
+        return fail(GeometryStatus::InvalidConfig);
     }
     if (!finite(cameraFromModel)) {
-        return GeometryStatus::NonFiniteInput;
+        return fail(GeometryStatus::NonFiniteInput);
     }
     if (mesh.vertexCount == 0 || mesh.vertexCount > kMaxInputVertices ||
         mesh.triangleCount == 0 || mesh.triangleCount > kMaxInputTriangles ||
         mesh.vertices == nullptr || mesh.triangles == nullptr) {
-        return GeometryStatus::InvalidMesh;
+        return fail(GeometryStatus::InvalidMesh);
     }
     for (std::uint16_t i = 0; i < mesh.vertexCount; ++i) {
-        if (!finite(mesh.vertices[i].position) || !finite(mesh.vertices[i].color)) {
-            return GeometryStatus::NonFiniteInput;
+        if (!finite(mesh.vertices[i].position) || !finite(mesh.vertices[i].color) ||
+            (mesh.hasTexCoords && (!finite(mesh.vertices[i].u) || !finite(mesh.vertices[i].v)))) {
+            return fail(GeometryStatus::NonFiniteInput);
         }
+    }
+
+    for (std::uint16_t i = 0; i < mesh.triangleCount; ++i) {
+        const auto& index = mesh.triangles[i];
+        if (index.a >= mesh.vertexCount || index.b >= mesh.vertexCount || index.c >= mesh.vertexCount)
+            return fail(GeometryStatus::InvalidMesh);
     }
 
     const float tangent = std::tan(config.verticalFovRadians * 0.5f);
     const float focalLength = config.viewportHeight / (2.0f * tangent);
     if (!finite(tangent) || tangent <= 0.0f || !finite(focalLength) || focalLength <= 0.0f) {
-        return GeometryStatus::InvalidConfig;
+        return fail(GeometryStatus::InvalidConfig);
     }
 
     for (std::uint16_t triangleIndex = 0; triangleIndex < mesh.triangleCount;
@@ -176,7 +207,7 @@ GeometryStatus processGeometry(const MeshView& mesh,
         const TriangleIndex& index = mesh.triangles[triangleIndex];
         if (index.a >= mesh.vertexCount || index.b >= mesh.vertexCount ||
             index.c >= mesh.vertexCount) {
-            return GeometryStatus::InvalidMesh;
+            return fail(GeometryStatus::InvalidMesh);
         }
 
         const SourceVertex* source[3] = {
@@ -188,9 +219,11 @@ GeometryStatus processGeometry(const MeshView& mesh,
         bool clipped = false;
         for (std::uint8_t i = 0; i < 3; ++i) {
             input[i] = ClipVertex{transformPoint(source[i]->position, cameraFromModel),
-                                  source[i]->color};
+                                  source[i]->color,
+                                  mesh.hasTexCoords ? source[i]->u : 0.0f,
+                                  mesh.hasTexCoords ? source[i]->v : 0.0f};
             if (!finite(input[i].position)) {
-                return GeometryStatus::NonFiniteInput;
+                return fail(GeometryStatus::NonFiniteInput);
             }
             if (input[i].position.z < config.nearPlane ||
                 input[i].position.z > config.farPlane) {
@@ -264,7 +297,7 @@ GeometryStatus processGeometry(const MeshView& mesh,
                               polygonBCount)) {
             resetGeometryFrame(output);
             output.overflow = true;
-            return GeometryStatus::OutputCapacityExceeded;
+            return fail(GeometryStatus::OutputCapacityExceeded);
         }
         if (polygonBCount != polygonACount) {
             clipped = true;
@@ -274,7 +307,7 @@ GeometryStatus processGeometry(const MeshView& mesh,
                               polygonCount)) {
             resetGeometryFrame(output);
             output.overflow = true;
-            return GeometryStatus::OutputCapacityExceeded;
+            return fail(GeometryStatus::OutputCapacityExceeded);
         }
         if (polygonCount != polygonBCount) {
             clipped = true;
@@ -309,7 +342,7 @@ GeometryStatus processGeometry(const MeshView& mesh,
         if (output.triangleCount + candidateCount > GeometryFrame::kMaxTriangles) {
             resetGeometryFrame(output);
             output.overflow = true;
-            return GeometryStatus::OutputCapacityExceeded;
+            return fail(GeometryStatus::OutputCapacityExceeded);
         }
         for (std::uint8_t i = 0; i < candidateCount; ++i) {
             output.triangles[output.triangleCount++] = candidates[i];

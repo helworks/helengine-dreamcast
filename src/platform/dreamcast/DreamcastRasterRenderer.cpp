@@ -49,7 +49,7 @@ static_assert(sizeof(pvr_vertex_t) == sizeof(renderer_detail::VertexPacket),
 static_assert(alignof(pvr_vertex_t) == alignof(renderer_detail::VertexPacket),
               "renderer packet alignment must match KOS pvr_vertex_t");
 
-constexpr std::size_t kConservativeVertexBufferBytes = 64u * 1024u;
+constexpr std::size_t kConservativeVertexBufferBytes = renderer_detail::kParameterBufferBytes;
 constexpr std::uint32_t kLogEveryFrames = 300u;
 
 void writeCounter(volatile std::uint32_t& low,
@@ -71,13 +71,27 @@ bool finite(const ColorRgba& color) noexcept {
 
 bool finite(const ProjectedVertex& vertex) noexcept {
     return std::isfinite(vertex.x) && std::isfinite(vertex.y) &&
-           std::isfinite(vertex.z) && vertex.z > 0.0f && finite(vertex.color);
+           std::isfinite(vertex.z) && vertex.z > 0.0f && finite(vertex.color) &&
+           std::isfinite(vertex.u) && std::isfinite(vertex.v);
 }
 
 bool validGeometryFrame(const GeometryFrame& geometry) noexcept {
     if (geometry.overflow || geometry.triangleCount > GeometryFrame::kMaxTriangles ||
         geometry.emittedVertexCount != geometry.triangleCount * 3u) {
         return false;
+    }
+    if (geometry.batchCount > GeometryFrame::kMaxBatches) return false;
+    if (geometry.batchCount != 0) {
+        unsigned next = 0;
+        for (unsigned i = 0; i < geometry.batchCount; ++i) {
+            const auto& batch = geometry.batches[i];
+            if (batch.firstTriangle != next ||
+                batch.triangleCount > geometry.triangleCount - next ||
+                (batch.texture != nullptr && !renderer_detail::validGeometryTexture(*batch.texture)))
+                return false;
+            next += batch.triangleCount;
+        }
+        if (next != geometry.triangleCount) return false;
     }
     for (std::uint16_t i = 0; i < geometry.triangleCount; ++i) {
         for (const ProjectedVertex& vertex : geometry.triangles[i].vertices) {
@@ -193,7 +207,7 @@ bool DreamcastRasterRenderer::initialize(const VideoState& video,
 
     // KOS's pvr_default_params has 512 KiB of vertex storage and enables the
     // opaque and translucent lists. Copy it, then keep those two with a small
-    // fixed buffer suitable for this renderer: index 0 is opaque polygons and
+    // bounded buffer suitable for the measured ordinary scenes: index 0 is opaque polygons and
     // index 2 is translucent polygons, which the sprite overlay draws into.
     // An enabled list that a frame never opens costs nothing beyond its bins,
     // because pvr_scene_finish() closes it with a blank header. PVR direct
@@ -429,12 +443,12 @@ bool DreamcastRasterRenderer::waitIdle() noexcept {
         return true;
     }
     bool ok = true;
-    if (pvr_wait_render_done() != 0) {
-        dbglog(DBG_WARNING, "DreamcastRasterRenderer: idle render drain timed out\n");
-        ok = false;
-    }
     if (pvr_wait_ready() != 0) {
         dbglog(DBG_WARNING, "DreamcastRasterRenderer: idle ready drain timed out\n");
+        ok = false;
+    }
+    if (pvr_wait_render_done() != 0) {
+        dbglog(DBG_WARNING, "DreamcastRasterRenderer: idle render drain timed out\n");
         ok = false;
     }
     return ok;
@@ -467,7 +481,9 @@ bool DreamcastRasterRenderer::renderFrame(const GeometryFrame& geometry,
                                           const AuthoredOverlayFrame& overlay,
                                           const ColorRgba& clearColor) noexcept {
     if (!initialized_ || !validGeometryFrame(geometry) ||
-        !renderer_detail::validOverlayFrame(overlay) || !finite(clearColor)) {
+        !renderer_detail::validOverlayFrame(overlay) || !finite(clearColor) ||
+        !renderer_detail::fitsParameterBuffer(geometry, overlay) ||
+        helengine_dreamcast_diagnostics.errorCode != kDiagnosticErrorNone) {
         renderer_detail::setDiagnosticError(kDiagnosticErrorSubmission);
         return false;
     }
@@ -499,19 +515,63 @@ bool DreamcastRasterRenderer::renderFrame(const GeometryFrame& geometry,
     }
     bool listStarted = true;
 
-    bool ok = pvr_prim(cachedHeader_, sizeof(cachedHeader_)) == 0;
-    const std::uint16_t count = geometry.triangleCount;
-    for (std::uint16_t ordinal = 0; ok && ordinal < count; ++ordinal) {
-        const std::uint16_t triangleIndex =
-            config_.reverseTriangleOrder ? static_cast<std::uint16_t>(count - ordinal - 1)
-                                          : ordinal;
-        const ProjectedTriangle& triangle = geometry.triangles[triangleIndex];
-        for (std::uint8_t vertexIndex = 0; vertexIndex < 3; ++vertexIndex) {
-            const renderer_detail::VertexPacket packet = renderer_detail::makeVertexPacket(
-                triangle.vertices[vertexIndex], vertexIndex == 2);
-            if (pvr_prim(&packet, sizeof(packet)) != 0) {
-                ok = false;
-                break;
+    bool ok = true;
+    const unsigned batches = geometry.batchCount == 0 ? 1 : geometry.batchCount;
+    for (unsigned order = 0; ok && order < batches; ++order) {
+        const unsigned batchIndex = config_.reverseTriangleOrder ? batches - order - 1 : order;
+        const GeometryBatch batch = geometry.batchCount == 0
+            ? GeometryBatch{0, geometry.triangleCount, nullptr} : geometry.batches[batchIndex];
+        if (batch.triangleCount == 0) continue;
+        const SpriteTexture* texture = batch.texture;
+        alignas(32) pvr_poly_hdr_t header{};
+        if (texture != nullptr) {
+            pvr_poly_cxt_t context{};
+            pvr_poly_cxt_txr(&context, PVR_LIST_OP_POLY, static_cast<int>(texture->textureFormat),
+                             texture->paddedSide, texture->paddedSide, texture->vram,
+                             PVR_FILTER_BILINEAR);
+            context.gen.culling = config_.disableCulling ? PVR_CULLING_NONE :
+                (config_.frontFaceWinding == renderer_detail::CullWinding::CounterClockwise
+                     ? PVR_CULLING_CCW : PVR_CULLING_CW);
+            context.gen.shading = PVR_SHADE_GOURAUD;
+            context.gen.clip_mode = PVR_USERCLIP_DISABLE;
+            context.gen.specular = false;
+            context.gen.fog_type = PVR_FOG_DISABLE;
+            context.gen.color_clamp = false;
+            context.gen.alpha = false;
+            context.fmt.color = PVR_CLRFMT_ARGBPACKED;
+            context.fmt.uv = false; // 32-bit floating UV, matching VertexPacket.
+            context.fmt.modifier = false;
+            context.depth.comparison = PVR_DEPTHCMP_GREATER;
+            context.depth.write = PVR_DEPTHWRITE_ENABLE;
+            context.blend.src = PVR_BLEND_ONE;
+            context.blend.dst = PVR_BLEND_ZERO;
+            context.blend.src_enable = false;
+            context.blend.dst_enable = false;
+            context.txr.alpha = false;
+            context.txr.env = PVR_TXRENV_MODULATE;
+            context.txr.mipmap = texture->mipmaps ? PVR_MIPMAP_ENABLE : PVR_MIPMAP_DISABLE;
+            pvr_poly_compile(&header, &context);
+            ok = pvr_prim(&header, sizeof(header)) == 0;
+        } else {
+            ok = pvr_prim(cachedHeader_, sizeof(cachedHeader_)) == 0;
+        }
+        const float scaleU = texture == nullptr ? 1.0f :
+            static_cast<float>(texture->usedWidth) / texture->paddedSide;
+        const float scaleV = texture == nullptr ? 1.0f :
+            static_cast<float>(texture->usedHeight) / texture->paddedSide;
+        for (unsigned ordinal = 0; ok && ordinal < batch.triangleCount; ++ordinal) {
+            const unsigned triangleIndex = batch.firstTriangle +
+                (config_.reverseTriangleOrder ? batch.triangleCount - ordinal - 1 : ordinal);
+            const ProjectedTriangle& triangle = geometry.triangles[triangleIndex];
+            for (std::uint8_t vertexIndex = 0; vertexIndex < 3; ++vertexIndex) {
+                auto packet = renderer_detail::makeVertexPacket(
+                    triangle.vertices[vertexIndex], vertexIndex == 2);
+                packet.u *= scaleU;
+                packet.v *= scaleV;
+                if (pvr_prim(&packet, sizeof(packet)) != 0) {
+                    ok = false;
+                    break;
+                }
             }
         }
     }

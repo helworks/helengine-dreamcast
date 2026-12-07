@@ -1,8 +1,8 @@
 #include "DreamcastRenderManager3D.hpp"
-#include "SceneManager.hpp"
 
 #if defined(HELENGINE_DREAMCAST_HAS_GENERATED_CORE)
 
+#include "SceneManager.hpp"
 #include "AmbientLightComponent.hpp"
 #include "Asset.hpp"
 #include "AssetSerializer.hpp"
@@ -119,6 +119,7 @@ public:
         if (material != nullptr) {
             state.materialColor = material->color();
             state.lit = material->lit();
+            state.texture = material->texture();
         }
         record(assembler_.addDrawable(state));
     }
@@ -262,10 +263,15 @@ void DreamcastRenderManager3D::Draw() {
 
     const ::int2 windowSize = get_MainWindowSize();
     assembler.begin(static_cast<float>(windowSize.X), static_cast<float>(windowSize.Y));
+    auto* render2D = dynamic_cast<DreamcastRenderManager2D*>(core->get_RenderManager2D());
+    if (render2D == nullptr || !render2D->sharesAssembler(assembler_)) {
+        throw std::runtime_error("Dreamcast final overlay requires the shared 2D frame assembler.");
+    }
     // An active transition can contain a camera before its drawables finish
     // loading. Present the empty platform frame until the scene is committed.
     if (core->get_SceneManager() != nullptr &&
         core->get_SceneManager()->get_IsSceneTransitionActive()) {
+        render2D->DrawDebugBuildIndicator(windowSize.X, windowSize.Y);
         const auto emptyStatus=assembler.presentEmptyTransition(*sink_,lastSummary_.clearColor);
         lastSummary_=assembler.summary();
         if(emptyStatus!=AuthoredFrameStatus::Ok) rejectFrame(emptyStatus);
@@ -311,15 +317,12 @@ void DreamcastRenderManager3D::Draw() {
     // frame assembled against any other manager would drop every sprite and
     // still report success.
     if (status == AuthoredFrameStatus::Ok && cameraCount > 0) {
-        auto* render2D = dynamic_cast<DreamcastRenderManager2D*>(core->get_RenderManager2D());
-        if (render2D == nullptr || !render2D->sharesAssembler(assembler_)) {
-            status = AuthoredFrameStatus::InvalidSprite;
-        } else {
-            render2D->Draw();
-        }
+        render2D->Draw();
     }
     if (status == AuthoredFrameStatus::Ok) {
-        status = assembler.present(*sink_);
+        render2D->DrawDebugBuildIndicator(windowSize.X, windowSize.Y);
+        status = cameraCount == 0 ? assembler.presentEmptyTransition(*sink_, lastSummary_.clearColor)
+                                  : assembler.present(*sink_);
     }
     lastSummary_ = assembler.summary();
     if (status != AuthoredFrameStatus::Ok) {
@@ -360,7 +363,7 @@ std::uint32_t DreamcastRenderManager3D::presentedFrameCount() const noexcept {
     ::PlatformMaterialAsset* asset =
         deserializeAsset<::PlatformMaterialAsset>(cookedAssetPath, contentStreamSource);
     try {
-        ::RuntimeMaterial* runtime = BuildMaterialFromCooked(asset);
+        ::RuntimeMaterial* runtime = DreamcastRuntimeMaterial::Create(*asset, contentStreamSource);
         destroyAsset(asset);
         return runtime;
     } catch (...) {

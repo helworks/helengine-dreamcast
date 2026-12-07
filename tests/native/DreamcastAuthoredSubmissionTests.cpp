@@ -37,6 +37,11 @@ public:
         ++presentCount;
         lastTriangleCount = geometry.triangleCount;
         lastSpriteCount = overlay.sprites.spriteCount;
+        lastOverlayCount = overlay.orderCount;
+        if (overlay.orderCount != 0) {
+            firstOverlayKind = overlay.order[0].kind;
+            lastOverlayKind = overlay.order[overlay.orderCount - 1].kind;
+        }
         lastClear = clearColor;
         if (geometry.triangleCount != 0) {
             lastFirstColor = geometry.triangles[0].vertices[0].color;
@@ -48,6 +53,9 @@ public:
     int presentCount = 0;
     std::uint16_t lastTriangleCount = 0;
     std::uint16_t lastSpriteCount = 0;
+    std::uint16_t lastOverlayCount = 0;
+    AuthoredOverlayKind firstOverlayKind{};
+    AuthoredOverlayKind lastOverlayKind{};
     ColorRgba lastClear{};
     ColorRgba lastFirstColor{};
 };
@@ -298,9 +306,11 @@ void CardinalityViolationsFailBeforeAnyPresentation() {
         AuthoredFrameAssembler assembler;
         assembler.begin(640.0f, 480.0f);
         EXPECT(assembler.setCamera(validCamera()) == AuthoredFrameStatus::Ok);
-        EXPECT(assembler.addDrawable(validDrawable()) == AuthoredFrameStatus::Ok);
-        EXPECT(assembler.addDrawable(validDrawable()) == AuthoredFrameStatus::MultipleDrawables);
-        EXPECT(assembler.present(sink) == AuthoredFrameStatus::MultipleDrawables);
+        for (unsigned i = 0; i < GeometryFrame::kMaxBatches; ++i)
+            EXPECT(assembler.addDrawable(validDrawable()) == AuthoredFrameStatus::Ok);
+        EXPECT(assembler.addDrawable(validDrawable()) == AuthoredFrameStatus::TooManyDrawables);
+        EXPECT(assembler.present(sink) == AuthoredFrameStatus::TooManyDrawables);
+        EXPECT(assembler.geometry().triangleCount == 0);
     }
     {
         AuthoredFrameAssembler assembler;
@@ -634,6 +644,33 @@ void LitShadingSurvivesNonuniformScale() {
 } // namespace
 
 int main() {
+    // Camera-free frames retain validated final overlays in background-before-glyph order.
+    {
+        AuthoredFrameAssembler assembler;
+        RecordingSink sink;
+        int atlas = 0;
+        assembler.begin(320, 240);
+        AuthoredRoundedRectState background{};
+        background.destinationX = background.destinationY = 4;
+        background.destinationWidth = 30;
+        background.destinationHeight = 12;
+        background.fillColor = {0, 0, 0, 1};
+        EXPECT(assembler.addRoundedRect(background) == AuthoredFrameStatus::Ok);
+        AuthoredGlyphState glyph{6, 6, 4, 8, 0, 0, 0.25f, 0.5f, &atlas, {0, 1, 0, 1}};
+        for (unsigned index = 0; index < 5; ++index) {
+            EXPECT(assembler.addGlyph(glyph) == AuthoredFrameStatus::Ok);
+            glyph.destinationX += 4;
+        }
+        EXPECT(assembler.presentEmptyTransition(sink, {0, 0, 0, 1}) == AuthoredFrameStatus::Ok);
+        EXPECT(sink.lastTriangleCount == 0 && sink.lastOverlayCount == 6);
+        EXPECT(sink.firstOverlayKind == AuthoredOverlayKind::RoundedRect && sink.lastOverlayKind == AuthoredOverlayKind::Glyph);
+        EXPECT(assembler.summary().cameraCount == 0 && assembler.summary().glyphCount == 5);
+        assembler.begin(320, 240);
+        glyph.texture = nullptr;
+        EXPECT(assembler.addGlyph(glyph) == AuthoredFrameStatus::InvalidGlyph);
+        EXPECT(assembler.presentEmptyTransition(sink, {0, 0, 0, 1}) == AuthoredFrameStatus::InvalidGlyph);
+        EXPECT(sink.presentCount == 1);
+    }
     // Unload -> camera-free transition -> next scene still presents a complete
     // empty frame, while ordinary camera-free scenes remain an error.
     {

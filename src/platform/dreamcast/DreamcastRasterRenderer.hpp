@@ -87,8 +87,8 @@ inline VertexPacket makeVertexPacket(const ProjectedVertex& vertex,
     packet.x = vertex.x;
     packet.y = vertex.y;
     packet.z = vertex.z;
-    packet.u = 0.0f;
-    packet.v = 0.0f;
+    packet.u = vertex.u;
+    packet.v = vertex.v;
     packet.argb = packColor(vertex.color);
     packet.oargb = 0;
     return packet;
@@ -217,6 +217,41 @@ constexpr float kSpriteDepth = 1000.0f;
 /// the U/V size field as `__builtin_ctz(side) - 3`, which underflows below 8.
 constexpr std::uint16_t kMinSpriteTextureSide = 8;
 constexpr std::uint16_t kMaxSpriteTextureSide = 1024;
+
+// KOS allocates two VRAM parameter buffers. Measured baseline leaves 4.01 MiB
+// VRAM after this finite increase; the complete mixed pass is charged below.
+constexpr std::uint32_t kParameterBufferBytes = 1024u * 1024u;
+
+inline std::uint32_t parameterBufferCharge(const GeometryFrame& geometry,
+                                          const AuthoredOverlayFrame& overlay) noexcept {
+    // A triangle has three 32-byte vertices; charge an extra header per triangle
+    // even though batches share headers. A rounded rectangle emits at most 82
+    // triangles. Quads have one header + four vertices. Reserve list tails too.
+    return 256u + 32u * (geometry.batchCount == 0 ? 1u : geometry.batchCount) +
+           128u * geometry.triangleCount +
+           160u * (overlay.sprites.spriteCount + overlay.glyphCount) +
+           (32u + kMaxRoundedRectTriangles * 128u) * overlay.roundedRectCount;
+}
+
+inline bool fitsParameterBuffer(const GeometryFrame& geometry,
+                                const AuthoredOverlayFrame& overlay) noexcept {
+    return geometry.triangleCount <= GeometryFrame::kMaxTriangles &&
+           geometry.batchCount <= GeometryFrame::kMaxBatches &&
+           overlay.sprites.spriteCount <= kMaxSprites &&
+           overlay.glyphCount <= kMaxGlyphs &&
+           overlay.roundedRectCount <= kMaxRoundedRects &&
+           parameterBufferCharge(geometry, overlay) <= kParameterBufferBytes;
+}
+
+inline bool validGeometryTexture(const SpriteTexture& texture) noexcept {
+    return texture.vram != nullptr && texture.paddedSide >= kMinSpriteTextureSide &&
+           texture.paddedSide <= kMaxSpriteTextureSide &&
+           (texture.paddedSide & (texture.paddedSide - 1u)) == 0 &&
+           texture.usedWidth > 0 && texture.usedHeight > 0 &&
+           texture.usedWidth <= texture.paddedSide && texture.usedHeight <= texture.paddedSide &&
+           (texture.textureFormat & (7u << 27)) != (4u << 27); // Bump needs a separate pass.
+}
+
 
 } // namespace renderer_detail
 

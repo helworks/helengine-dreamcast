@@ -46,6 +46,8 @@ public:
     /// platform. DreamcastRenderManager3D calls it from between its own
     /// gather and present so both lists land in one frame.
     void Draw() override;
+    /// Appends the engine-owned final screen overlay to the current frame, without a camera queue.
+    void DrawDebugBuildIndicator(int32_t physicalWidth, int32_t physicalHeight);
 
     void Dispose() override;
 

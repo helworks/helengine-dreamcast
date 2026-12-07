@@ -94,6 +94,8 @@ const char* authoredFrameStatusName(AuthoredFrameStatus status) noexcept {
         return "invalid-rounded-rect";
     case AuthoredFrameStatus::InvalidGlyph:
         return "invalid-glyph";
+    case AuthoredFrameStatus::TooManyDrawables:
+        return "drawable-capacity-exceeded";
     case AuthoredFrameStatus::InvalidViewport:
         return "invalid-viewport";
     }
@@ -101,7 +103,9 @@ const char* authoredFrameStatusName(AuthoredFrameStatus status) noexcept {
 }
 
 AuthoredFrameAssembler::AuthoredFrameAssembler()
-    : frame_(new GeometryFrame()), overlay_(new AuthoredOverlayFrame()) {
+    : frame_(new GeometryFrame()), coloredVertices_(new SourceVertex[kMaxVertices]()),
+      drawables_(new AuthoredDrawState[GeometryFrame::kMaxBatches]()),
+      overlay_(new AuthoredOverlayFrame()) {
     resetGeometryFrame(*frame_);
 }
 
@@ -134,7 +138,9 @@ AuthoredFrameStatus AuthoredFrameAssembler::presentEmptyTransition(IAuthoredFram
     if (!viewportValid_) return AuthoredFrameStatus::InvalidViewport;
     if (!finiteColor(clearColor)) return AuthoredFrameStatus::InvalidClear;
     if (firstFailure_ != AuthoredFrameStatus::Ok) return firstFailure_;
-    if (summary_.cameraCount || summary_.drawableCount || overlay_->orderCount)
+    // Engine-owned screen overlays remain valid while a transition has no camera. Each
+    // primitive already passed addRoundedRect/addGlyph validation and the failure latch.
+    if (summary_.cameraCount || summary_.drawableCount)
         return AuthoredFrameStatus::InvalidCamera;
     summary_.clearColor=clearColor;
     began_=false;
@@ -221,17 +227,18 @@ AuthoredFrameStatus AuthoredFrameAssembler::addDrawable(const AuthoredDrawState&
     if (!began_) {
         return fail(AuthoredFrameStatus::NotStarted);
     }
-    if (summary_.drawableCount != 0) {
-        ++summary_.drawableCount;
-        return fail(AuthoredFrameStatus::MultipleDrawables);
+    if (summary_.drawableCount >= GeometryFrame::kMaxBatches) {
+        if (summary_.drawableCount != 255u) ++summary_.drawableCount;
+        return fail(AuthoredFrameStatus::TooManyDrawables);
     }
-    summary_.drawableCount = 1;
+    const unsigned slot = summary_.drawableCount++;
     if (drawable.mesh.vertices == nullptr || drawable.mesh.triangles == nullptr ||
         drawable.mesh.vertexCount == 0 || drawable.mesh.vertexCount > kMaxVertices ||
         drawable.mesh.triangleCount == 0) {
         return fail(AuthoredFrameStatus::InvalidMesh);
     }
-    if (!drawable.hasMaterial || !finiteColor(drawable.materialColor)) {
+    if (!drawable.hasMaterial || !finiteColor(drawable.materialColor) ||
+        (drawable.texture != nullptr && !drawable.mesh.hasTexCoords)) {
         return fail(AuthoredFrameStatus::InvalidMaterial);
     }
     if (!validateModelTransform(drawable.worldFromModel)) {
@@ -240,14 +247,11 @@ AuthoredFrameStatus AuthoredFrameAssembler::addDrawable(const AuthoredDrawState&
     if (drawable.lit && !drawable.mesh.hasNormals) {
         return fail(AuthoredFrameStatus::LitMeshWithoutNormals);
     }
-    for (std::uint16_t index = 0; index < drawable.mesh.vertexCount; ++index) {
-        coloredVertices_[index] = SourceVertex{drawable.mesh.vertices[index].position,
-                                               drawable.materialColor,
-                                               drawable.mesh.vertices[index].normal};
-    }
-    summary_.lit = drawable.lit;
-    drawable_ = drawable;
-    drawable_.mesh.vertices = coloredVertices_;
+    summary_.lit = summary_.lit || drawable.lit;
+    // Borrow model storage for this frame; material/transform state is copied.
+    // Scratch vertices are prepared per mesh at present(), never aliased by
+    // multiple stored draws, and projected triangles remain in one global frame.
+    drawables_[slot] = drawable;
     drawableValid_ = true;
     return AuthoredFrameStatus::Ok;
 }
@@ -448,60 +452,74 @@ AuthoredFrameStatus AuthoredFrameAssembler::present(IAuthoredFrameSink& sink) no
         return AuthoredFrameStatus::InvalidViewport;
     }
 
-    Matrix4x4 cameraFromModel{};
-    if (!makeCameraFromModel(drawable_.worldFromModel, camera_.worldFromCamera, cameraFromModel)) {
-        return AuthoredFrameStatus::InvalidModelTransform;
-    }
-    if (drawable_.lit) {
-        Matrix4x4 normalMatrix{};
-        if (!makeNormalMatrix(drawable_.worldFromModel, normalMatrix)) {
+    for (unsigned ordinal = 0; ordinal < summary_.drawableCount; ++ordinal) {
+        const AuthoredDrawState& drawable = drawables_[ordinal];
+        for (std::uint16_t index = 0; index < drawable.mesh.vertexCount; ++index) {
+            coloredVertices_[index] = drawable.mesh.vertices[index];
+            coloredVertices_[index].color = drawable.materialColor;
+        }
+        MeshView mesh = drawable.mesh;
+        mesh.vertices = coloredVertices_.get();
+        const auto firstTriangle = frame_->triangleCount;
+        Matrix4x4 cameraFromModel{};
+        if (!makeCameraFromModel(drawable.worldFromModel, camera_.worldFromCamera, cameraFromModel)) {
+            resetGeometryFrame(*frame_);
             return AuthoredFrameStatus::InvalidModelTransform;
         }
-        for (std::uint16_t index = 0; index < drawable_.mesh.vertexCount; ++index) {
-            const Vec3 worldNormal = transformDirection(normalMatrix, coloredVertices_[index].normal);
-            const float lengthSquared = worldNormal.x * worldNormal.x +
-                                        worldNormal.y * worldNormal.y +
-                                        worldNormal.z * worldNormal.z;
-            float diffuseRed = lights_.ambient.r;
-            float diffuseGreen = lights_.ambient.g;
-            float diffuseBlue = lights_.ambient.b;
-            if (lengthSquared > 1.0e-12f) {
-                const float inverseLength = 1.0f / std::sqrt(lengthSquared);
-                const Vec3 unitNormal{worldNormal.x * inverseLength,
-                                      worldNormal.y * inverseLength,
-                                      worldNormal.z * inverseLength};
-                for (std::uint8_t light = 0; light < lights_.directionalCount; ++light) {
-                    const AuthoredDirectionalLight& source = lights_.directional[light];
-                    const float lambert = -(unitNormal.x * source.direction.x +
-                                            unitNormal.y * source.direction.y +
-                                            unitNormal.z * source.direction.z);
-                    if (lambert <= 0.0f) {
-                        continue;
-                    }
-                    diffuseRed += source.color.r * lambert;
-                    diffuseGreen += source.color.g * lambert;
-                    diffuseBlue += source.color.b * lambert;
-                }
+        if (drawable.lit) {
+            Matrix4x4 normalMatrix{};
+            if (!makeNormalMatrix(drawable.worldFromModel, normalMatrix)) {
+                resetGeometryFrame(*frame_);
+                return AuthoredFrameStatus::InvalidModelTransform;
             }
-            ColorRgba& color = coloredVertices_[index].color;
-            color = ColorRgba{clampUnit(drawable_.materialColor.r * diffuseRed),
-                              clampUnit(drawable_.materialColor.g * diffuseGreen),
-                              clampUnit(drawable_.materialColor.b * diffuseBlue),
-                              1.0f};
+            for (std::uint16_t index = 0; index < drawable.mesh.vertexCount; ++index) {
+                const Vec3 worldNormal = transformDirection(normalMatrix, coloredVertices_[index].normal);
+                const float lengthSquared = worldNormal.x * worldNormal.x +
+                                            worldNormal.y * worldNormal.y +
+                                            worldNormal.z * worldNormal.z;
+                float diffuseRed = lights_.ambient.r;
+                float diffuseGreen = lights_.ambient.g;
+                float diffuseBlue = lights_.ambient.b;
+                if (lengthSquared > 1.0e-12f) {
+                    const float inverseLength = 1.0f / std::sqrt(lengthSquared);
+                    const Vec3 unitNormal{worldNormal.x * inverseLength,
+                                          worldNormal.y * inverseLength,
+                                          worldNormal.z * inverseLength};
+                    for (std::uint8_t light = 0; light < lights_.directionalCount; ++light) {
+                        const AuthoredDirectionalLight& source = lights_.directional[light];
+                        const float lambert = -(unitNormal.x * source.direction.x +
+                                                unitNormal.y * source.direction.y +
+                                                unitNormal.z * source.direction.z);
+                        if (lambert <= 0.0f) {
+                            continue;
+                        }
+                        diffuseRed += source.color.r * lambert;
+                        diffuseGreen += source.color.g * lambert;
+                        diffuseBlue += source.color.b * lambert;
+                    }
+                }
+                ColorRgba& color = coloredVertices_[index].color;
+                color = ColorRgba{clampUnit(drawable.materialColor.r * diffuseRed),
+                                  clampUnit(drawable.materialColor.g * diffuseGreen),
+                                  clampUnit(drawable.materialColor.b * diffuseBlue),
+                                  1.0f};
+            }
         }
-    }
-    const GeometryConfig config{
-        viewportWidth_,
-        viewportHeight_,
-        camera_.verticalFovRadians,
-        camera_.nearPlane,
-        camera_.farPlane,
-    };
-    const GeometryStatus status = processGeometry(drawable_.mesh, cameraFromModel, config, *frame_);
-    if (status != GeometryStatus::Ok) {
-        resetGeometryFrame(*frame_);
-        return status == GeometryStatus::InvalidMesh ? AuthoredFrameStatus::InvalidMesh
-                                                     : AuthoredFrameStatus::GeometryFailed;
+        const GeometryConfig config{
+            viewportWidth_,
+            viewportHeight_,
+            camera_.verticalFovRadians,
+            camera_.nearPlane,
+            camera_.farPlane,
+        };
+        const GeometryStatus status = appendGeometry(mesh, cameraFromModel, config, *frame_);
+        if (status != GeometryStatus::Ok) {
+            resetGeometryFrame(*frame_);
+            return status == GeometryStatus::InvalidMesh ? AuthoredFrameStatus::InvalidMesh
+                                                         : AuthoredFrameStatus::GeometryFailed;
+        }
+        frame_->batches[frame_->batchCount++] = GeometryBatch{
+            firstTriangle, static_cast<std::uint16_t>(frame_->triangleCount - firstTriangle), drawable.texture};
     }
     summary_.triangleCount = frame_->triangleCount;
     summary_.clippedTriangleCount = frame_->clippedTriangleCount;

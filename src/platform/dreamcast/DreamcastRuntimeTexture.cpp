@@ -6,6 +6,7 @@
 #include "DreamcastPaletteAllocator.hpp"
 
 #include <dc/pvr.h>
+#include <kos/dbglog.h>
 
 #include <memory>
 #include <stdexcept>
@@ -59,6 +60,16 @@ const SpriteTexture& DreamcastRuntimeTexture::spriteTexture() const noexcept {
 }
 
 void DreamcastRuntimeTexture::releaseVideoMemory() noexcept {
+    // TA registration can start rendering after a render-only wait. Drain in
+    // this order before reusing either VRAM or a shared palette bank.
+    if (texture_.vram != nullptr || paletteFirst_ >= 0) {
+        if (pvr_wait_ready() != 0 || pvr_wait_render_done() != 0) {
+            dbglog(DBG_ERROR, "DreamcastRuntimeTexture: GPU retirement fence failed; resource retained\n");
+            renderer_detail::setDiagnosticError(kDiagnosticErrorSubmission);
+            return;
+        }
+    }
+
     if (paletteFirst_ >= 0) paletteAllocator.release(static_cast<unsigned>(paletteFirst_), paletteEntries_);
     paletteFirst_ = -1;
     paletteEntries_ = 0;

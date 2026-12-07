@@ -4,6 +4,7 @@
 
 #include "Core.hpp"
 #include "CoreInitializationOptions.hpp"
+#include "GeneratedRuntimeModuleRegistration.hpp"
 #include "DreamcastAuthoredFrame.hpp"
 #include "DreamcastContentStreamSource.hpp"
 #include "DreamcastInputBackend.hpp"
@@ -468,6 +469,7 @@ int runDreamcastAuthoredScene() noexcept {
         render2D.installAssembler(&assembler);
         core = new ::Core(options);
         core->Initialize(&render3D, &render2D, &input, platformInfo, options);
+        ::RegisterGeneratedRuntimeModules(core);
         helengine_dreamcast_runtime_probe.status = kProbeStatusCoreReady;
         helengine_dreamcast_runtime_probe.stage = kProbeStageCoreReady;
         helengine_dreamcast_runtime_probe.coreReady = 1u;
