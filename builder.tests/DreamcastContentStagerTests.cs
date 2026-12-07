@@ -239,6 +239,33 @@ public sealed class DreamcastContentStagerTests {
         Assert.Contains("support", Assert.Throws<InvalidOperationException>(() => new DreamcastSceneCompatibilityValidator().Validate(unsupported)).Message, StringComparison.OrdinalIgnoreCase);
     }
 
+    /// <summary>Accepts only the three generated HelPhysics contact paths required by the curated physics scenes.</summary>
+    [Theory]
+    [InlineData("physics3d.box_box_contact")]
+    [InlineData("physics3d.sphere_sphere_contact")]
+    [InlineData("physics3d.sphere_box_contact")]
+    public void ValidatorAcceptsCuratedPhysicsContact(string featureId) {
+        PlatformBuildArtifact artifact = new("cooked/scenes/startup.hasset", "scene", "sha256:" + new string('0', 64), "scene", "baseline");
+        PlatformBuildManifest manifest = CreateManifest(artifact, runtimeFeatures: new PlatformBuildRuntimeFeatureManifest([
+            new PlatformBuildRequiredRuntimeFeature(featureId, default, "test", "test")
+        ]));
+        Assert.Single(new DreamcastSceneCompatibilityValidator().Validate(manifest));
+    }
+
+    /// <summary>Preserves rejection of physics paths outside the curated primitive-contact runtime profile.</summary>
+    [Theory]
+    [InlineData("physics3d.capsule_box_contact")]
+    [InlineData("physics3d.trigger_events")]
+    [InlineData("unknown.feature")]
+    public void ValidatorRejectsUnqualifiedPhysicsContact(string featureId) {
+        PlatformBuildArtifact artifact = new("cooked/scenes/startup.hasset", "scene", "sha256:" + new string('0', 64), "scene", "baseline");
+        PlatformBuildManifest manifest = CreateManifest(artifact, runtimeFeatures: new PlatformBuildRuntimeFeatureManifest([
+            new PlatformBuildRequiredRuntimeFeature("physics3d.box_box_contact", default, "test", "test"),
+            new PlatformBuildRequiredRuntimeFeature(featureId, default, "test", "test")
+        ]));
+        Assert.Contains(featureId, Assert.Throws<InvalidOperationException>(() => new DreamcastSceneCompatibilityValidator().Validate(manifest)).Message);
+    }
+
     static PlatformBuildManifest CreateManifest(
         PlatformBuildArtifact artifact,
         PlatformBuildArtifact[] additionalArtifacts = null,

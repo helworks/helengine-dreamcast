@@ -5,6 +5,27 @@ namespace helengine.dreamcast.builder.tests;
 
 /// <summary>Verifies build-time validation of staged cooked scene, model and material data.</summary>
 public sealed class DreamcastCookedContentValidatorTests {
+    /// <summary>Accepts the generated rigid-body, box and sphere components used by the curated physics scenes.</summary>
+    [Theory]
+    [InlineData("helengine.RigidBody3DComponent")]
+    [InlineData("helengine.BoxCollider3DComponent")]
+    [InlineData("helengine.SphereCollider3DComponent")]
+    public void AcceptsCuratedPhysicsComponent(string componentType) {
+        using DreamcastPhysicsTestDirectory temporary = new("accepted-" + componentType);
+        Stage(temporary.Path, extraEntities: [DreamcastCookedTestContent.CreateEntity(3, true, [DreamcastCookedTestContent.CreateComponent(componentType)])]);
+        Validate(temporary.Path);
+    }
+
+    /// <summary>Retains rejection of physics components outside the curated primitive-contact profile.</summary>
+    [Theory]
+    [InlineData("helengine.CapsuleCollider3DComponent")]
+    [InlineData("helengine.StaticMeshCollider3DComponent")]
+    public void RejectsUnqualifiedPhysicsComponent(string componentType) {
+        using DreamcastPhysicsTestDirectory temporary = new("rejected-" + componentType);
+        Stage(temporary.Path, extraEntities: [DreamcastCookedTestContent.CreateEntity(3, true, [DreamcastCookedTestContent.CreateComponent(componentType)])]);
+        Assert.Throws<InvalidOperationException>(() => Validate(temporary.Path));
+    }
+
     /// <summary>A staged package with one camera, one mesh, a bounded model and an opaque unlit material passes.</summary>
     [Fact]
     public void ValidStagedContentPasses() {
@@ -12,6 +33,41 @@ public sealed class DreamcastCookedContentValidatorTests {
         DreamcastCookedTestContent.WriteValidPackage(temporary.Path);
 
         new DreamcastCookedContentValidator().Validate(temporary.Path, DreamcastCookedTestContent.ScenePath);
+    }
+
+    /// <summary>A genuine material texture must be staged and parse as DCTX before deployment.</summary>
+    [Fact]
+    public void AcceptsMaterialWithStagedCookedTexture() {
+        using TemporaryDirectory temporary = new();
+        var material = DreamcastCookedTestContent.CreateMaterial();
+        material.TextureRelativePath = "cooked/textures/cube.dctex";
+        Stage(temporary.Path, material: material);
+        DreamcastCookedTestContent.WriteFile(temporary.Path, material.TextureRelativePath, CookTexture(8, 8));
+        Validate(temporary.Path);
+    }
+
+    /// <summary>A missing binding cannot be silently replaced by an untextured material.</summary>
+    [Fact]
+    public void RejectsMissingCookedMaterialTexture() {
+        using TemporaryDirectory temporary = new();
+        var material = DreamcastCookedTestContent.CreateMaterial();
+        material.TextureRelativePath = "cooked/textures/missing.dctex";
+        Stage(temporary.Path, material: material);
+        Assert.Throws<InvalidOperationException>(() => Validate(temporary.Path));
+    }
+
+    /// <summary>The startup contract matches the assembler's finite 32-drawable bound.</summary>
+    [Theory]
+    [InlineData(32, true)]
+    [InlineData(33, false)]
+    public void BoundedStartupMeshesMatchNativeCapacity(int count, bool valid) {
+        using TemporaryDirectory temporary = new();
+        var extra = Enumerable.Range(0, count - 1).Select(index =>
+            DreamcastCookedTestContent.CreateEntity((uint)index + 3, true,
+                [DreamcastCookedTestContent.CreateComponent("helengine.MeshComponent")])).ToArray();
+        Stage(temporary.Path, extraEntities: extra);
+        if (valid) Validate(temporary.Path);
+        else Assert.Contains("32", Assert.Throws<InvalidOperationException>(() => Validate(temporary.Path)).Message);
     }
 
     /// <summary>Two enabled camera components are rejected with an identified cause.</summary>
@@ -131,6 +187,75 @@ public sealed class DreamcastCookedContentValidatorTests {
         InvalidOperationException exception = Assert.Throws<InvalidOperationException>(() => Validate(temporary.Path));
 
         Assert.Contains(fragment, exception.Message, StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>CPU companions are raw serializer assets for software tracing, not Dreamcast raster meshes.</summary>
+    [Fact]
+    public void AcceptsCpuReadableSphereBeyondGpuLimits() {
+        using TemporaryDirectory temporary = new();
+        ModelAsset sphere = ModelUtils.GenerateSphereMesh(float3.Zero, float3.One);
+        sphere.AuthoringAssetId = DreamcastCookedTestContent.CreateModel(3, 1).AuthoringAssetId;
+        sphere.FormerAuthoringAssetIds = Array.Empty<string>();
+        sphere.Submeshes = [new ModelSubmeshAsset { MaterialSlotName = "Surface", IndexStart = 0, IndexCount = sphere.Indices16.Length }];
+        Assert.True(sphere.Positions.Length > 64);
+        Assert.True(sphere.Indices16.Length / 3 > 128);
+        StageCpuModel(temporary.Path, sphere);
+
+        Validate(temporary.Path);
+    }
+
+    /// <summary>The CPU consumer supports separate material slots with complete non-overlapping index coverage.</summary>
+    [Fact]
+    public void AcceptsCpuReadableModelWithMultipleSubmeshes() {
+        using TemporaryDirectory temporary = new();
+        ModelAsset model = DreamcastCookedTestContent.CreateModel(482, 960);
+        model.Submeshes = [
+            new ModelSubmeshAsset { MaterialSlotName = "A", IndexStart = 0, IndexCount = 1440 },
+            new ModelSubmeshAsset { MaterialSlotName = "B", IndexStart = 1440, IndexCount = 1440 }
+        ];
+        StageCpuModel(temporary.Path, model);
+
+        Validate(temporary.Path);
+    }
+
+    /// <summary>A similarly named folder must not exempt a render model from the real native limits.</summary>
+    [Fact]
+    public void RejectsOverLimitModelOutsideCpuCompanionDirectory() {
+        using TemporaryDirectory temporary = new();
+        DreamcastCookedTestContent.WriteValidPackage(temporary.Path);
+        DreamcastCookedTestContent.WriteFile(temporary.Path, "cooked/cpu-models-other/sphere.hasset",
+            helengine.files.AssetSerializer.SerializeToBytes(DreamcastCookedTestContent.CreateModel(482, 960)));
+
+        Assert.Contains("positions", Assert.Throws<InvalidOperationException>(() => Validate(temporary.Path)).Message);
+    }
+
+    /// <summary>CPU models retain index and finite-position validation despite having no raster cardinality cap.</summary>
+    [Theory]
+    [InlineData("index", "outside")]
+    [InlineData("triangle", "triangles")]
+    [InlineData("finite", "non-finite")]
+    [InlineData("submesh-gap", "cover")]
+    [InlineData("submesh-overlap", "overlap")]
+    public void RejectsMalformedCpuReadableModel(string mutation, string fragment) {
+        using TemporaryDirectory temporary = new();
+        ModelAsset model = DreamcastCookedTestContent.CreateModel(8, 12);
+        if (mutation == "index") model.Indices16[0] = 8;
+        if (mutation == "triangle") model.Indices16 = [0, 1];
+        if (mutation == "finite") model.Positions[0] = new float3(float.NaN, 0f, 0f);
+        if (mutation == "submesh-gap") model.Submeshes[0].IndexCount = 33;
+        if (mutation == "submesh-overlap") model.Submeshes = [
+            new ModelSubmeshAsset { MaterialSlotName = "A", IndexStart = 0, IndexCount = 36 },
+            new ModelSubmeshAsset { MaterialSlotName = "B", IndexStart = 0, IndexCount = 3 }
+        ];
+        StageCpuModel(temporary.Path, model);
+
+        Assert.Contains(fragment, Assert.Throws<InvalidOperationException>(() => Validate(temporary.Path)).Message);
+    }
+
+    static void StageCpuModel(string root, ModelAsset model) {
+        DreamcastCookedTestContent.WriteValidPackage(root);
+        DreamcastCookedTestContent.WriteFile(root, "cooked/cpu-models/filesystem/sphere.hasset",
+            helengine.files.AssetSerializer.SerializeToBytes(model));
     }
 
     /// <summary>Textured and non-opaque cooked materials are rejected.</summary>

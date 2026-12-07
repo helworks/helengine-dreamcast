@@ -124,7 +124,7 @@ public sealed class DreamcastBuildFailureTests {
         string workingRoot = Path.Combine(root, "working");
         string packageSource = Path.Combine(workingRoot, "package-source");
         Directory.CreateDirectory(packageSource);
-        PlatformBuildArtifact[] artifacts = DreamcastCookedTestContent.WriteValidPackage(packageSource);
+        PlatformBuildArtifact[] artifacts = DreamcastCookedTestContent.WriteValidPackage(packageSource, helengine.NumericPrecisionPolicy.Default);
         PlatformCookWorkItem[] workItems = [];
         if (includeFont) {
             using helengine.FontAsset font = new(new helengine.FontInfo("fixture", 18, 8f), null,

@@ -6,7 +6,7 @@ namespace helengine.dreamcast.builder;
 
 /// <summary>Translates the restricted Dreamcast opaque material schema into a cooked asset.</summary>
 public sealed class DreamcastMaterialCooker {
-    /// <summary>Cooks one validated opaque, single-sided, untextured material that is lit by default and may opt out with lighting-mode 'unlit'.</summary>
+    /// <summary>Cooks one validated opaque, single-sided material with optional cooked texture that is lit by default and may opt out with lighting-mode 'unlit'.</summary>
     /// <param name="request">Material schema request supplied by the generic build graph.</param>
     /// <returns>Serialized platform material bytes with no shader dependencies.</returns>
     public PlatformMaterialCookResult Cook(PlatformMaterialCookRequest request) {
@@ -34,8 +34,12 @@ public sealed class DreamcastMaterialCooker {
         string vertexColorMode = Resolve(fields, DreamcastMaterialSchemaIds.VertexColorModeFieldId, "ignore");
 
         if (!string.IsNullOrWhiteSpace(texturePath)) {
-            throw new InvalidOperationException("Dreamcast dc-standard-v1 does not support texture bindings.");
-        } else if (!string.Equals(transparencyMode, "opaque", StringComparison.OrdinalIgnoreCase)) {
+            texturePath = DreamcastSceneCompatibilityValidator.NormalizeRelativePath(texturePath, "material texture path");
+            if (!texturePath.StartsWith("cooked/", StringComparison.Ordinal)) {
+                throw new InvalidOperationException("Dreamcast texture binding must identify a cooked content-relative artifact.");
+            }
+        }
+        if (!string.Equals(transparencyMode, "opaque", StringComparison.OrdinalIgnoreCase)) {
             throw new InvalidOperationException("Dreamcast dc-standard-v1 requires opaque materials.");
         } else if (ParseBoolean(doubleSidedMode, DreamcastMaterialSchemaIds.DoubleSidedFieldId)) {
             throw new InvalidOperationException("Dreamcast dc-standard-v1 requires single-sided materials.");
@@ -60,7 +64,7 @@ public sealed class DreamcastMaterialCooker {
         helengine.PlatformMaterialAsset cookedAsset = new() {
             Id = request.MaterialAssetId,
             RendererFamilyId = DreamcastMaterialSchemaIds.StandardGraphicsProfileId,
-            TextureRelativePath = string.Empty,
+            TextureRelativePath = texturePath,
             DoubleSided = false,
             UseVertexColor = false,
             Lit = lit,

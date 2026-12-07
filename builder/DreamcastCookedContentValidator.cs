@@ -62,8 +62,8 @@ public sealed class DreamcastCookedContentValidator {
         if (cameraCount != 1) {
             throw new InvalidOperationException($"Dreamcast v0.2 requires exactly one enabled camera component in the startup scene; found {cameraCount}.");
         }
-        if (meshCount > 1) {
-            throw new InvalidOperationException($"Dreamcast supports at most one enabled mesh component in the startup scene; found {meshCount}.");
+        if (meshCount > 32) {
+            throw new InvalidOperationException($"Dreamcast supports at most 32 enabled mesh components in the startup scene; found {meshCount}.");
         }
 
         int modelCount = 0;
@@ -89,10 +89,23 @@ public sealed class DreamcastCookedContentValidator {
             }
             Asset staged = DeserializeAsset(relativePath, bytes, numericPolicy);
             if (staged is ModelAsset model) {
-                ValidateModel(model, relativePath);
-                modelCount++;
+                // The editor reserves this directory for [CpuReadableModelReference]
+                // companions. They are deserialized as raw ModelAsset data by the
+                // software consumer, never converted into DreamcastRuntimeModel.
+                bool cpuReadable = relativePath.StartsWith("cooked/cpu-models/", StringComparison.Ordinal);
+                ValidateModel(model, relativePath, cpuReadable);
+                if (!cpuReadable) modelCount++;
             } else if (staged is PlatformMaterialAsset material) {
                 ValidateMaterial(material, relativePath);
+                if (!string.IsNullOrEmpty(material.TextureRelativePath)) {
+                    string texturePath = DreamcastSceneCompatibilityValidator.NormalizeRelativePath(material.TextureRelativePath, $"Material '{relativePath}' texture path");
+                    byte[] texture = ReadStagedFile(root, texturePath);
+                    if (!HasCookedTextureMagic(texture))
+                        throw new InvalidOperationException($"Material '{relativePath}' texture is not DCTX: '{texturePath}'.");
+                    ValidateCookedTexture(texture, texturePath);
+                    if (BitConverter.ToUInt16(texture, 4) == 2 && (BitConverter.ToUInt16(texture, 6) & 7) == 4)
+                        throw new InvalidOperationException($"Material '{relativePath}' binds a bump texture; color materials require a color texture.");
+                }
                 materialCount++;
             } else if (staged is SceneAsset || staged is AnimationClipAsset) {
                 // Additional scenes and transform clips are loaded by generated Core.
@@ -143,8 +156,12 @@ public sealed class DreamcastCookedContentValidator {
                            "helengine.LayoutComponent" or "helengine.ScrollComponent" or "helengine.ClipRectComponent") {
                     // Lifecycle, transforms and UI layout run in generated Core.
                     continue;
+                } else if (component.ComponentTypeId is "helengine.RigidBody3DComponent" or
+                           "helengine.BoxCollider3DComponent" or "helengine.SphereCollider3DComponent") {
+                    // Generated runtime modules bind these primitives to HelPhysics on scene load.
+                    continue;
                 } else if (component.ComponentTypeId != null && component.ComponentTypeId.StartsWith("helengine.", StringComparison.Ordinal)) {
-                    // Other engine audio and physics components have no Dreamcast adapter;
+                    // Other engine audio and physics components remain outside this Dreamcast profile;
                     // project code components run inside generated Core and are allowed.
                     throw new InvalidOperationException($"Dreamcast supports camera, mesh, viewport, sprite, text and rounded-rectangle engine components in the startup scene; entity '{entity.Name}' carries '{component.ComponentTypeId}'.");
                 }
@@ -276,10 +293,12 @@ public sealed class DreamcastCookedContentValidator {
         }
     }
 
-    static void ValidateModel(ModelAsset model, string path) {
+    static void ValidateModel(ModelAsset model, string path, bool cpuReadable) {
         int positionCount = model.Positions?.Length ?? 0;
-        if (positionCount < 1 || positionCount > MaximumPositions) {
-            throw new InvalidOperationException($"Model '{path}' has {positionCount} positions; Dreamcast v0.2 supports 1 to {MaximumPositions}.");
+        if (positionCount < 1 || (!cpuReadable && positionCount > MaximumPositions)) {
+            throw new InvalidOperationException(cpuReadable
+                ? $"CPU-readable model '{path}' must contain at least one position."
+                : $"Model '{path}' has {positionCount} positions; Dreamcast v0.2 supports 1 to {MaximumPositions}.");
         }
         bool has16 = model.Indices16 != null && model.Indices16.Length != 0;
         bool has32 = model.Indices32 != null && model.Indices32.Length != 0;
@@ -287,8 +306,10 @@ public sealed class DreamcastCookedContentValidator {
             throw new InvalidOperationException($"Model '{path}' must declare exactly one nonempty index buffer.");
         }
         int indexCount = has16 ? model.Indices16.Length : model.Indices32.Length;
-        if (indexCount % 3 != 0 || indexCount / 3 < 1 || indexCount / 3 > MaximumTriangles) {
-            throw new InvalidOperationException($"Model '{path}' has {indexCount / 3} triangles; Dreamcast v0.2 supports 1 to {MaximumTriangles} complete triangles.");
+        if (indexCount % 3 != 0 || indexCount / 3 < 1 || (!cpuReadable && indexCount / 3 > MaximumTriangles)) {
+            throw new InvalidOperationException(cpuReadable
+                ? $"CPU-readable model '{path}' must contain complete triangles."
+                : $"Model '{path}' has {indexCount / 3} triangles; Dreamcast v0.2 supports 1 to {MaximumTriangles} complete triangles.");
         }
         for (int index = 0; index < indexCount; index++) {
             uint value = has16 ? model.Indices16[index] : model.Indices32[index];
@@ -299,7 +320,9 @@ public sealed class DreamcastCookedContentValidator {
         // The engine resolves a model without explicit submeshes as one implicit submesh that
         // covers every index (ModelSubmeshResolver); the engine's built-in cube is authored that
         // way. Dreamcast accepts that form or exactly one explicit covering submesh.
-        if (model.Submeshes != null && model.Submeshes.Length != 0) {
+        if (cpuReadable) {
+            ValidateCpuSubmeshes(model.Submeshes, indexCount, path);
+        } else if (model.Submeshes != null && model.Submeshes.Length != 0) {
             if (model.Submeshes.Length != 1 || model.Submeshes[0] == null) {
                 throw new InvalidOperationException($"Model '{path}' must contain at most one submesh; found {model.Submeshes.Length}.");
             }
@@ -315,12 +338,35 @@ public sealed class DreamcastCookedContentValidator {
         }
     }
 
+    /// <summary>CPU material slots must cover every triangle without gaps or overlapping ranges.</summary>
+    static void ValidateCpuSubmeshes(ModelSubmeshAsset[] submeshes, int indexCount, string path) {
+        if (submeshes == null || submeshes.Length == 0 || submeshes.Any(submesh => submesh == null)) {
+            throw new InvalidOperationException($"CPU-readable model '{path}' requires non-null material submeshes.");
+        }
+        int covered = 0;
+        foreach (ModelSubmeshAsset submesh in submeshes.OrderBy(submesh => submesh.IndexStart)) {
+            if (submesh.IndexStart < 0 || submesh.IndexCount < 1 || submesh.IndexStart % 3 != 0 || submesh.IndexCount % 3 != 0 ||
+                submesh.IndexStart > indexCount - submesh.IndexCount) {
+                throw new InvalidOperationException($"CPU-readable model '{path}' has an invalid triangle-aligned submesh range.");
+            }
+            if (submesh.IndexStart != covered) {
+                throw new InvalidOperationException($"CPU-readable model '{path}' submeshes overlap or do not cover the complete index buffer.");
+            }
+            covered += submesh.IndexCount;
+        }
+        if (covered != indexCount) {
+            throw new InvalidOperationException($"CPU-readable model '{path}' submeshes must cover the complete index buffer.");
+        }
+    }
+
     static void ValidateMaterial(PlatformMaterialAsset material, string path) {
         if (!string.Equals(material.RendererFamilyId, RendererFamilyId, StringComparison.Ordinal)) {
             throw new InvalidOperationException($"Material '{path}' targets renderer family '{material.RendererFamilyId}' instead of '{RendererFamilyId}'.");
         }
         if (!string.IsNullOrEmpty(material.TextureRelativePath)) {
-            throw new InvalidOperationException($"Material '{path}' binds a texture; Dreamcast v0.2 supports untextured materials only.");
+            string texturePath = DreamcastSceneCompatibilityValidator.NormalizeRelativePath(material.TextureRelativePath, $"Material '{path}' texture path");
+            if (!texturePath.StartsWith("cooked/", StringComparison.Ordinal))
+                throw new InvalidOperationException($"Material '{path}' texture must identify a cooked content artifact.");
         }
         if (material.UseVertexColor || material.DoubleSided) {
             throw new InvalidOperationException($"Material '{path}' uses vertex colors or double-sided rendering, which Dreamcast v0.2 does not support.");

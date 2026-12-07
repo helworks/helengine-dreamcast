@@ -106,10 +106,11 @@ internal sealed class DreamcastCookedTestContent : IDisposable {
     }
 
     /// <summary>Writes a valid one-camera/one-mesh package below <paramref name="packageRoot"/> and returns its manifest artifacts.</summary>
-    public static PlatformBuildArtifact[] WriteValidPackage(string packageRoot) {
-        byte[] modelBytes = helengine.files.AssetSerializer.SerializeToBytes(CreateModel(8, 12));
-        byte[] materialBytes = helengine.files.AssetSerializer.SerializeToBytes(CreateMaterial());
-        byte[] sceneBytes = SerializeScene(modelBytes, materialBytes, cameraEnabled: true, extraEntities: null);
+    public static PlatformBuildArtifact[] WriteValidPackage(string packageRoot, NumericPrecisionPolicy numericPolicy = null) {
+        numericPolicy ??= RealRepresentation.Policy;
+        byte[] modelBytes = helengine.files.AssetSerializer.SerializeToBytes(CreateModel(8, 12), numericPolicy);
+        byte[] materialBytes = helengine.files.AssetSerializer.SerializeToBytes(CreateMaterial(), numericPolicy);
+        byte[] sceneBytes = SerializeScene(modelBytes, materialBytes, cameraEnabled: true, extraEntities: null, numericPolicy: numericPolicy);
         WriteFile(packageRoot, ModelPath, modelBytes);
         WriteFile(packageRoot, MaterialPath, materialBytes);
         WriteFile(packageRoot, ScenePath, sceneBytes);
@@ -121,7 +122,7 @@ internal sealed class DreamcastCookedTestContent : IDisposable {
     }
 
     /// <summary>Serializes a startup scene referencing the given model and material bytes.</summary>
-    public static byte[] SerializeScene(byte[] modelBytes, byte[] materialBytes, bool cameraEnabled, SceneEntityAsset[] extraEntities) {
+    public static byte[] SerializeScene(byte[] modelBytes, byte[] materialBytes, bool cameraEnabled, SceneEntityAsset[] extraEntities, NumericPrecisionPolicy numericPolicy = null) {
         SceneEntityAsset camera = CreateEntity(1, cameraEnabled, [CreateComponent(CameraTypeId)]);
         SceneEntityAsset mesh = CreateEntity(2, true, [CreateComponent(MeshTypeId)]);
         SceneAsset scene = new() {
@@ -135,7 +136,7 @@ internal sealed class DreamcastCookedTestContent : IDisposable {
             ],
             SceneSettings = new SceneSettingsAsset()
         };
-        return helengine.files.AssetSerializer.SerializeToBytes(scene);
+        return helengine.files.AssetSerializer.SerializeToBytes(scene, numericPolicy ?? RealRepresentation.Policy);
     }
 
     /// <summary>Creates a fan model with the requested position and triangle counts.</summary>

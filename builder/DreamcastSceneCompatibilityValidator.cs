@@ -2,7 +2,7 @@ using helengine.baseplatform.Manifest;
 
 namespace helengine.dreamcast.builder;
 
-/// <summary>Validates the small scene subset that the Dreamcast v0.2 runtime can load.</summary>
+/// <summary>Validates the bounded scene and generated primitive-contact runtime supported on Dreamcast.</summary>
 public sealed class DreamcastSceneCompatibilityValidator {
     const string PlatformId = "dc";
 
@@ -50,9 +50,13 @@ public sealed class DreamcastSceneCompatibilityValidator {
         if (!entries.Any(entry => string.Equals(entry.SceneId, manifest.StartupSceneId, StringComparison.Ordinal))) {
             throw new InvalidOperationException($"Startup scene '{manifest.StartupSceneId}' is not present in the resolved scene manifest.");
         }
-        if (manifest.RuntimeFeatureManifest.RequiredFeatures.Length != 0) {
-            string unsupported = string.Join(", ", manifest.RuntimeFeatureManifest.RequiredFeatures.Select(feature => feature.FeatureId));
-            throw new InvalidOperationException($"Dreamcast v0.2 does not support required runtime features: {unsupported}.");
+        string[] unsupportedFeatures = manifest.RuntimeFeatureManifest.RequiredFeatures
+            .Where(feature => feature.FeatureId is not ("physics3d.box_box_contact" or "physics3d.sphere_sphere_contact" or "physics3d.sphere_box_contact"))
+            .Select(feature => feature.FeatureId)
+            .ToArray();
+        if (unsupportedFeatures.Length != 0) {
+            string unsupported = string.Join(", ", unsupportedFeatures);
+            throw new InvalidOperationException($"Dreamcast does not support required runtime features: {unsupported}.");
         }
 
         return entries.OrderBy(entry => entry.SceneId, StringComparer.Ordinal).ToArray();

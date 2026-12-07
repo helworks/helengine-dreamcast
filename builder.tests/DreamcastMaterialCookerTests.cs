@@ -51,7 +51,7 @@ public sealed class DreamcastMaterialCookerTests {
     /// <summary>Confirms unsupported material state is rejected with a diagnostic reason.</summary>
     [Theory]
     [InlineData("alpha", "opaque materials")]
-    [InlineData("texture-relative-path", "texture bindings")]
+    [InlineData("texture-relative-path", "cooked")]
     [InlineData("vertex-color-mode", "vertex colors")]
     public void CookMaterial_RejectsUnsupportedState(string mutation, string messageFragment) {
         Dictionary<string, string> fields = CreateFields("#FFFFFFFF");
@@ -149,6 +149,28 @@ public sealed class DreamcastMaterialCookerTests {
         InvalidOperationException exception = Assert.Throws<InvalidOperationException>(() => new DreamcastPlatformAssetBuilder().CookMaterial(request));
 
         Assert.Contains("foreign-schema", exception.Message, StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>Preserves the generic packager's genuine cooked texture dependency.</summary>
+    [Fact]
+    public void CookMaterial_PreservesCookedTextureBinding() {
+        var fields = CreateFields("#FFFFFFFF");
+        fields[DreamcastMaterialSchemaIds.TextureRelativePathFieldId] = "cooked/textures/filesystem/cube.dctex";
+        var result = new DreamcastMaterialCooker().Cook(CreateRequest(fields));
+        var cooked = Assert.IsType<helengine.PlatformMaterialAsset>(helengine.files.AssetSerializer.DeserializeFromBytes(result.CookedMaterialBytes));
+        Assert.Equal("cooked/textures/filesystem/cube.dctex", cooked.TextureRelativePath);
+    }
+
+    /// <summary>Source files, absolute paths and traversal never become GPU texture dependencies.</summary>
+    [Theory]
+    [InlineData("textures/cube.png")]
+    [InlineData("/cooked/cube.dctex")]
+    [InlineData("cooked/../cube.dctex")]
+    [InlineData("cooked//cube.dctex")]
+    public void CookMaterial_RejectsNonCookedOrUnsafeTexturePath(string path) {
+        var fields = CreateFields("#FFFFFFFF");
+        fields[DreamcastMaterialSchemaIds.TextureRelativePathFieldId] = path;
+        Assert.Throws<InvalidOperationException>(() => new DreamcastMaterialCooker().Cook(CreateRequest(fields)));
     }
 
     /// <summary>Creates a valid material request with all fields required by the schema.</summary>
