@@ -1,0 +1,321 @@
+{
+  "pairs": {
+    "Combined": {
+      "finalRgb": "61c5c5ed0c36b8caed661bf94558875f15df4355a64a79cfa163045b5e005739",
+      "telemetry": {
+        "banks": [
+          {
+            "bank_mib": 16,
+            "banks": 15,
+            "event": "active",
+            "native_mib": 16,
+            "total_mib": 256
+          }
+        ],
+        "cpu": [
+          352858589,
+          2973682080,
+          371710260
+        ],
+        "render": [
+          256,
+          384000000,
+          48000000
+        ]
+      },
+      "trace": {
+        "blocks": 206666,
+        "closed": false,
+        "done": {
+          "187500": 330
+        },
+        "guest": "44dd7de1b2f9838737b6c2cd32dec0d6b9b4f1c8b37eb4298dabcadd655c9dad",
+        "ta": "425ee074207b9d8dc4975caeecc9500823fd222815b52a92ec88d0a169ebbe2b",
+        "vblanks": 360
+      },
+      "trials": 2
+    },
+    "Cpu": {
+      "finalRgb": "1737dac2b061f9a105376e7444fe3d005fa8e72ac0250ae06f508cc924133855",
+      "telemetry": {
+        "banks": [],
+        "cpu": [
+          352889509,
+          2974011192,
+          371751399
+        ],
+        "render": [
+          256,
+          384000000,
+          384000000
+        ]
+      },
+      "trace": {
+        "blocks": 206040,
+        "closed": false,
+        "done": {
+          "1500000": 329
+        },
+        "guest": "117a8a23c6dee1218378b14093058d63482e3340279da03e91e8ddf63ded9922",
+        "ta": "09bb2475d5f817fd3eafd6098123724feaa4085fd5a08bed8fd9fe3e1cbbbd19",
+        "vblanks": 360
+      },
+      "trials": 2
+    },
+    "MaxBoth": {
+      "finalRgb": "32b8f5c3c4cfd834843b606a3f9c740b5c45a8024390e531d5ff473705ce8f72",
+      "telemetry": {
+        "banks": [
+          {
+            "bank_mib": 16,
+            "banks": 15,
+            "event": "active",
+            "native_mib": 16,
+            "total_mib": 256
+          }
+        ],
+        "cpu": [
+          744715611,
+          6197614592,
+          77470182
+        ],
+        "render": [
+          256,
+          384000000,
+          4800000
+        ]
+      },
+      "trace": {
+        "blocks": 218560,
+        "closed": false,
+        "done": {
+          "18750": 349
+        },
+        "guest": "fe01ec02e9ba01c0a6eeb21ca5d2700bf18410dafd4d17a6d4e0e4427eb4328d",
+        "ta": "103431521edb0251223cd8aef80f85f62551cf7e11ffdfa064a98f58d0ca9383",
+        "vblanks": 360
+      },
+      "trials": 2
+    },
+    "MaxCpu": {
+      "finalRgb": "c87c19aff1b68c0200eacaa5ce80152d34e864ccf873cc0a51eebd018d8897ec",
+      "telemetry": {
+        "banks": [],
+        "cpu": [
+          744748500,
+          6197957112,
+          77474463
+        ],
+        "render": [
+          256,
+          384000000,
+          384000000
+        ]
+      },
+      "trace": {
+        "blocks": 217934,
+        "closed": false,
+        "done": {
+          "1500000": 348
+        },
+        "guest": "80afe9a7d868ae579b061419fcfcaa0b9375fc0dbb24455753ff8117804690ae",
+        "ta": "1f8c85c86e06a6f0851ed2666509b76d037abeebd85a4fa76c8394fd85c371c0",
+        "vblanks": 360
+      },
+      "trials": 2
+    },
+    "MaxPvr": {
+      "finalRgb": "ebaeb298d6ef70685f48a4a9fcc60d3760f89dad4fb949fd902541e782386b1e",
+      "telemetry": {
+        "banks": [],
+        "cpu": [
+          134217728,
+          1128173728,
+          1128173728
+        ],
+        "render": [
+          66,
+          99000000,
+          1237500
+        ]
+      },
+      "trace": {
+        "blocks": 46530,
+        "closed": false,
+        "done": {
+          "18750": 75
+        },
+        "guest": "c7c0c1a3d5e74f6003a05b05f20287911e545cb8e02080a9891b4977a6951d3f",
+        "ta": "702005a347aec6c76ac9710c3236174346c4bb86fb1280839a7c10c4af3fb7be",
+        "vblanks": 360
+      },
+      "trials": 2
+    },
+    "Probe16": {
+      "finalRgb": "0da2f4e5778db40d41073ae50ee557b456a4c0c98451c58ef20c43ea37d3c630",
+      "telemetry": {
+        "banks": [],
+        "cpu": [
+          170379016,
+          1461632672,
+          1461632672
+        ],
+        "render": [
+          32,
+          40323200,
+          40323200
+        ]
+      },
+      "trace": {
+        "blocks": 61182,
+        "closed": false,
+        "done": {
+          "1500000": 29,
+          "466000": 2,
+          "565200": 6
+        },
+        "guest": "a77d8194a38b8a6bfd846b80c12f4037353ce3e3e4d810879548c2d73babfa7c",
+        "ta": "84cb174f410dfe4ce2e72309110293ab76bff35fab0f061ecb405d3d03dc40a4",
+        "vblanks": 450
+      },
+      "trials": 2
+    },
+    "Probe256": {
+      "finalRgb": "0da2f4e5778db40d41073ae50ee557b456a4c0c98451c58ef20c43ea37d3c630",
+      "telemetry": {
+        "banks": [
+          {
+            "bank_mib": 16,
+            "banks": 15,
+            "event": "active",
+            "native_mib": 16,
+            "total_mib": 256
+          },
+          {
+            "event": "deselect",
+            "read_mask": 0,
+            "write_mask": 65534
+          },
+          {
+            "event": "deselect",
+            "read_mask": 65534,
+            "write_mask": 0
+          }
+        ],
+        "cpu": [
+          170395839,
+          1461776480,
+          1461776480
+        ],
+        "render": [
+          32,
+          40323200,
+          40323200
+        ]
+      },
+      "trace": {
+        "blocks": 61182,
+        "closed": false,
+        "done": {
+          "1500000": 29,
+          "466000": 2,
+          "565200": 6
+        },
+        "guest": "a0293ddd8762a981be8c486a95f79997dd49086d6d88acfc57079effb4780324",
+        "ta": "84cb174f410dfe4ce2e72309110293ab76bff35fab0f061ecb405d3d03dc40a4",
+        "vblanks": 450
+      },
+      "trials": 2
+    },
+    "Pvr": {
+      "finalRgb": "ebaeb298d6ef70685f48a4a9fcc60d3760f89dad4fb949fd902541e782386b1e",
+      "telemetry": {
+        "banks": [],
+        "cpu": [
+          134217728,
+          1128174568,
+          1128174568
+        ],
+        "render": [
+          66,
+          99000000,
+          12375000
+        ]
+      },
+      "trace": {
+        "blocks": 46530,
+        "closed": false,
+        "done": {
+          "187500": 75
+        },
+        "guest": "8a369bc2727b11344ec5a4ba427082edc4496fac27710de4b4d7af5b67f8faa5",
+        "ta": "702005a347aec6c76ac9710c3236174346c4bb86fb1280839a7c10c4af3fb7be",
+        "vblanks": 360
+      },
+      "trials": 2
+    },
+    "Ram": {
+      "finalRgb": "ebaeb298d6ef70685f48a4a9fcc60d3760f89dad4fb949fd902541e782386b1e",
+      "telemetry": {
+        "banks": [
+          {
+            "bank_mib": 16,
+            "banks": 15,
+            "event": "active",
+            "native_mib": 16,
+            "total_mib": 256
+          }
+        ],
+        "cpu": [
+          134217728,
+          1128176256,
+          1128176256
+        ],
+        "render": [
+          66,
+          99000000,
+          99000000
+        ]
+      },
+      "trace": {
+        "blocks": 46530,
+        "closed": false,
+        "done": {
+          "1500000": 75
+        },
+        "guest": "08f4af7c86ce0bdf09f1b7aea1055432e032939b416e939b2e657ae2aa5823ac",
+        "ta": "702005a347aec6c76ac9710c3236174346c4bb86fb1280839a7c10c4af3fb7be",
+        "vblanks": 360
+      },
+      "trials": 2
+    },
+    "Stock": {
+      "finalRgb": "ebaeb298d6ef70685f48a4a9fcc60d3760f89dad4fb949fd902541e782386b1e",
+      "telemetry": {
+        "banks": [],
+        "cpu": [
+          134217728,
+          1128176256,
+          1128176256
+        ],
+        "render": [
+          66,
+          99000000,
+          99000000
+        ]
+      },
+      "trace": {
+        "blocks": 46530,
+        "closed": false,
+        "done": {
+          "1500000": 75
+        },
+        "guest": "08f4af7c86ce0bdf09f1b7aea1055432e032939b416e939b2e657ae2aa5823ac",
+        "ta": "702005a347aec6c76ac9710c3236174346c4bb86fb1280839a7c10c4af3fb7be",
+        "vblanks": 360
+      },
+      "trials": 2
+    }
+  },
+  "ranking_eligible": false
+}

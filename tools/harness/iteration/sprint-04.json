@@ -1,0 +1,185 @@
+{
+  "coldMatches": 10,
+  "setupMs": 17405.02,
+  "warm": {
+    "count": 14,
+    "median_elfMs": 1506.541,
+    "median_resultMs": 2812.019,
+    "max_elfMs": 1719.437,
+    "max_resultMs": 7933.319
+  },
+  "compatible": {
+    "count": 12,
+    "median_elfMs": 1506.541,
+    "median_resultMs": 2653.508,
+    "max_elfMs": 1719.437,
+    "max_resultMs": 3092.833
+  },
+  "samples": [
+    {
+      "variant": "A",
+      "mode": "checkpoint",
+      "created": true,
+      "elf": "80f75fbdfee03f6652501d92ae853521475d0f86f699a039bf4b254f67835d68",
+      "result": 49,
+      "rgb": "0da2f4e5778db40d41073ae50ee557b456a4c0c98451c58ef20c43ea37d3c630",
+      "codegenMs": 385.869,
+      "elfMs": 1862.711,
+      "resultMs": 8293.696
+    },
+    {
+      "variant": "B",
+      "mode": "checkpoint",
+      "created": false,
+      "elf": "bbbc535b634a3628331978233ee9dbfa6716215bf89266554e3b7f3a6431e61e",
+      "result": 81,
+      "rgb": "e08022a04c54426a4293ef09b38a3af2cc9007b79f4499cfaf7c97411c1848e5",
+      "codegenMs": 424.282,
+      "elfMs": 1719.242,
+      "resultMs": 2844.536
+    },
+    {
+      "variant": "position",
+      "mode": "checkpoint",
+      "created": false,
+      "elf": "9eb00af5ca5901bb3720eb3c59fb4485fc203de2e21cc8fc742bc19955b55156",
+      "result": 49,
+      "rgb": "21e1f2dcca6b6942114ef8739ea5fc5603b4a796e81463b37391ed04e55ba89c",
+      "codegenMs": 144.82,
+      "elfMs": 1265.725,
+      "resultMs": 2288.256
+    },
+    {
+      "variant": "minus",
+      "mode": "checkpoint",
+      "created": false,
+      "elf": "9e0c617f1a88272003ffd401cc0734e3d4a5b626c5ad53085e6e6a0869823db7",
+      "result": 47,
+      "rgb": "a79076d80a46e4c2d985c3dda7b8c6861d295c4c0e5ae5f0010a547c712f8977",
+      "codegenMs": 139.783,
+      "elfMs": 1524.985,
+      "resultMs": 2416.311
+    },
+    {
+      "variant": "gain-7",
+      "mode": "checkpoint",
+      "created": true,
+      "elf": "452913896e2898407f1f4a758e73b8edaaa17a325b3005a3584d65c83a9ad018",
+      "result": 113,
+      "rgb": "ee7b5b0d088490ecac8881382699c71d6aef7e35e96c4fad56f9f3c8d69bf5f9",
+      "codegenMs": 92.166,
+      "elfMs": 1203.85,
+      "resultMs": 7933.319
+    },
+    {
+      "variant": "gain-9",
+      "mode": "checkpoint",
+      "created": false,
+      "elf": "d30e49266bcd374a2dcd9d9e1ec9e2551179d1fc41a1853c728dc140c884cb0a",
+      "result": 145,
+      "rgb": "27ad58e5386242e9f48ebad803568f00ae7496e2e5e42f714cad5593e9459491",
+      "codegenMs": 137.244,
+      "elfMs": 1372.667,
+      "resultMs": 2491.926
+    },
+    {
+      "variant": "gain-17",
+      "mode": "checkpoint",
+      "created": false,
+      "elf": "ec0f4d3d0497673076a44c5e58abee865ea3f007c8b50499c91e18f1815a38d0",
+      "result": 273,
+      "rgb": "0b0ac9f01d606b0a77d8e5cfd7bdbddf278ffe7c2f549737f1c545ab417861ab",
+      "codegenMs": 136.39,
+      "elfMs": 1488.098,
+      "resultMs": 2781.369
+    },
+    {
+      "variant": "gain-31",
+      "mode": "checkpoint",
+      "created": false,
+      "elf": "ef288239f119cf7854aa3af5e950ab79cef909314de90750db62139112032161",
+      "result": 497,
+      "rgb": "822bcf776bc01b38594c08a15d01dba2396f28f14c6262683ae7ec67ea9a057b",
+      "codegenMs": 162.693,
+      "elfMs": 1653.542,
+      "resultMs": 2842.668
+    },
+    {
+      "variant": "gain-33",
+      "mode": "checkpoint",
+      "created": false,
+      "elf": "4c1dd9bbcd9ecd9e3764bda6c5c2697490306a079e00725a9857dcbbced94d88",
+      "result": 529,
+      "rgb": "6e3bb4599a4763b437db802c8aa5012456bfa1536d491f7275821caf9223dd89",
+      "codegenMs": 123.97,
+      "elfMs": 1414.767,
+      "resultMs": 2471.841
+    },
+    {
+      "variant": "A",
+      "mode": "checkpoint",
+      "created": false,
+      "elf": "80f75fbdfee03f6652501d92ae853521475d0f86f699a039bf4b254f67835d68",
+      "result": 49,
+      "rgb": "0da2f4e5778db40d41073ae50ee557b456a4c0c98451c58ef20c43ea37d3c630",
+      "codegenMs": 120.273,
+      "elfMs": 1434.187,
+      "resultMs": 2525.647
+    },
+    {
+      "variant": "B",
+      "mode": "checkpoint",
+      "created": false,
+      "elf": "bbbc535b634a3628331978233ee9dbfa6716215bf89266554e3b7f3a6431e61e",
+      "result": 81,
+      "rgb": "e08022a04c54426a4293ef09b38a3af2cc9007b79f4499cfaf7c97411c1848e5",
+      "codegenMs": 126.005,
+      "elfMs": 1556.32,
+      "resultMs": 2957.582
+    },
+    {
+      "variant": "position",
+      "mode": "checkpoint",
+      "created": false,
+      "elf": "9eb00af5ca5901bb3720eb3c59fb4485fc203de2e21cc8fc742bc19955b55156",
+      "result": 49,
+      "rgb": "21e1f2dcca6b6942114ef8739ea5fc5603b4a796e81463b37391ed04e55ba89c",
+      "codegenMs": 147.653,
+      "elfMs": 1719.437,
+      "resultMs": 3092.833
+    },
+    {
+      "variant": "minus",
+      "mode": "checkpoint",
+      "created": false,
+      "elf": "9e0c617f1a88272003ffd401cc0734e3d4a5b626c5ad53085e6e6a0869823db7",
+      "result": 47,
+      "rgb": "a79076d80a46e4c2d985c3dda7b8c6861d295c4c0e5ae5f0010a547c712f8977",
+      "codegenMs": 154.664,
+      "elfMs": 1649.046,
+      "resultMs": 2986.508
+    },
+    {
+      "variant": "double",
+      "mode": "cold",
+      "created": false,
+      "elf": "05ba1d2ff571f102b4b6a5ba8305152ae65f43db6255c0cd02bdaa22eceb5a4e",
+      "result": 97,
+      "rgb": "80d988480a717cb31594e3f1d7a0e47d09248802d1671602a98e79c76ec02d54",
+      "codegenMs": 114.918,
+      "elfMs": 1695.762,
+      "resultMs": 7010.356
+    },
+    {
+      "variant": "A",
+      "mode": "checkpoint",
+      "created": false,
+      "elf": "80f75fbdfee03f6652501d92ae853521475d0f86f699a039bf4b254f67835d68",
+      "result": 49,
+      "rgb": "0da2f4e5778db40d41073ae50ee557b456a4c0c98451c58ef20c43ea37d3c630",
+      "codegenMs": 92.285,
+      "elfMs": 1343.626,
+      "resultMs": 2301.266
+    }
+  ]
+}
