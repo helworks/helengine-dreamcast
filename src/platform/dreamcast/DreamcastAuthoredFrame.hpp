@@ -73,6 +73,9 @@ struct AuthoredDrawState {
     // True when the bound material asks for lighting; requires mesh.hasNormals.
     bool lit;
     const SpriteTexture* texture = nullptr;
+    // Native meshes may carry baked per-vertex lighting. Generated materials
+    // continue to ignore source colors unless explicitly opted in.
+    bool modulateVertexColor = false;
 };
 
 enum class AuthoredFrameStatus : std::uint8_t {

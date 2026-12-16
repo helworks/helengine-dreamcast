@@ -28,6 +28,9 @@ struct RendererConfig {
     // screen-space contract; authored submission selects clockwise front
     // faces explicitly instead of changing authored indices or flipping X.
     renderer_detail::CullWinding frontFaceWinding = renderer_detail::kDefaultCullWinding;
+    /// Send 3D surfaces with binary alpha to the PVR punch-through list.
+    /// Transparent texels leave both color and reciprocal depth untouched.
+    bool punchThroughGeometry = false;
 };
 
 struct RendererDiagnostics {

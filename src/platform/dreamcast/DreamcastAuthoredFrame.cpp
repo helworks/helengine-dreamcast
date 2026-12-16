@@ -456,7 +456,11 @@ AuthoredFrameStatus AuthoredFrameAssembler::present(IAuthoredFrameSink& sink) no
         const AuthoredDrawState& drawable = drawables_[ordinal];
         for (std::uint16_t index = 0; index < drawable.mesh.vertexCount; ++index) {
             coloredVertices_[index] = drawable.mesh.vertices[index];
-            coloredVertices_[index].color = drawable.materialColor;
+            const auto& tint = drawable.materialColor;
+            auto& color = coloredVertices_[index].color;
+            color = drawable.modulateVertexColor
+                ? ColorRgba{color.r*tint.r, color.g*tint.g, color.b*tint.b, color.a*tint.a}
+                : tint;
         }
         MeshView mesh = drawable.mesh;
         mesh.vertices = coloredVertices_.get();
@@ -499,9 +503,9 @@ AuthoredFrameStatus AuthoredFrameAssembler::present(IAuthoredFrameSink& sink) no
                     }
                 }
                 ColorRgba& color = coloredVertices_[index].color;
-                color = ColorRgba{clampUnit(drawable.materialColor.r * diffuseRed),
-                                  clampUnit(drawable.materialColor.g * diffuseGreen),
-                                  clampUnit(drawable.materialColor.b * diffuseBlue),
+                color = ColorRgba{clampUnit(color.r * diffuseRed),
+                                  clampUnit(color.g * diffuseGreen),
+                                  clampUnit(color.b * diffuseBlue),
                                   1.0f};
             }
         }

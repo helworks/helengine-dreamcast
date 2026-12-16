@@ -16,6 +16,15 @@ int main(){
  if(fake_pvr::headers[0].words[1]!=0x1000 || fake_pvr::headers[1].words[1]!=0x2000)return 3;
  for(const auto& h:fake_pvr::headers)if(h.words[2]!=PVR_DEPTHCMP_GREATER || h.words[3]!=PVR_DEPTHWRITE_ENABLE || h.words[5]!=PVR_TXRENV_MODULATE)return 4;
  if(fake_pvr::vertices[0].u!=0.25f || fake_pvr::vertices[0].v!=0.5f || fake_pvr::vertices[3].u!=0.5f || fake_pvr::vertices[3].v!=0.25f)return 5;
+ if(fake_pvr::lastList!=PVR_LIST_OP_POLY)return 9;
+ renderer.shutdown();
+ RendererConfig cutout{};
+ cutout.punchThroughGeometry=true;
+ if(!renderer.initialize(video,cutout))return 10;
+ fake_pvr::reset();
+ if(!renderer.renderFrame(*frame,*overlay,{0,0,0,1}) || fake_pvr::lastList!=PVR_LIST_PT_POLY ||
+    fake_pvr::headers.size()!=2 || fake_pvr::headers[0].words[5]!=PVR_TXRENV_MODULATEALPHA ||
+    fake_pvr::headers[0].words[3]!=PVR_DEPTHWRITE_ENABLE)return 11;
  frame->batches[1].firstTriangle=0;fake_pvr::reset();
  if(renderer.renderFrame(*frame,*overlay,{0,0,0,1}) || fake_pvr::scenes!=0)return 6;
  renderer_detail::resetDiagnosticSnapshot();frame->batches[1].firstTriangle=1;

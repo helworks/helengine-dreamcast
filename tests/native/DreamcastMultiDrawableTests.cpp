@@ -45,5 +45,16 @@ int main() {
     }
     if (assembler.present(sink) != AuthoredFrameStatus::Ok || sink.calls != 1 ||
         sink.red == 0 || sink.blue == 0 || assembler.summary().drawableCount != 2) return 3;
-    std::printf("DC_MULTI_DRAW_PASS objects=2 present=1 red=%u blue=%u\n",sink.red,sink.blue);
+    assembler.begin(640,480);
+    if (assembler.setCamera(camera) != AuthoredFrameStatus::Ok) return 4;
+    first.modulateVertexColor = true;
+    first.materialColor = ColorRgba{0.5f,0.5f,0.5f,1};
+    for (unsigned i = 0; i < 60; ++i) {
+        if (assembler.addDrawable(i % 2 ? first : second) != AuthoredFrameStatus::Ok) return 5;
+    }
+    if (assembler.present(sink) != AuthoredFrameStatus::Ok || sink.calls != 2 ||
+        assembler.geometry().batchCount != 60 || assembler.geometry().triangleCount != 60 * 12) return 6;
+    const auto& front = assembler.geometry().triangles[12].vertices[0].color;
+    if (front.r != 0.5f || front.g != 0 || front.b != 0) return 7;
+    std::printf("DC_MULTI_DRAW_PASS large_scene=60 vertex_tint=1 objects=2 present=1 red=%u blue=%u\n",sink.red,sink.blue);
 }

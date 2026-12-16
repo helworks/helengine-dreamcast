@@ -278,5 +278,17 @@ host-test:
 	$(HOST_CXX) -std=c++17 -Wall -Wextra -Werror -Isrc -Itests/native/stubs -DHELENGINE_DREAMCAST_HAS_GENERATED_CORE tests/native/DreamcastTextureRetirementTests.cpp src/platform/dreamcast/DreamcastRuntimeTexture.cpp src/platform/dreamcast/DreamcastTextureFormat.cpp src/platform/dreamcast/DreamcastRasterRenderer.cpp src/platform/dreamcast/DreamcastOverlayValidation.cpp src/platform/dreamcast/DreamcastRoundedRectGeometry.cpp -o $(BUILD_ROOT)/DreamcastTextureRetirementTests
 	$(BUILD_ROOT)/DreamcastTextureRetirementTests
 
+	$(HOST_CXX) -std=c++17 -Wall -Wextra -Werror -Isrc -Itests/native/stubs tests/native/DreamcastPeripheralTests.cpp src/platform/dreamcast/DreamcastInputBackend.cpp -o $(BUILD_ROOT)/DreamcastPeripheralTests
+	$(BUILD_ROOT)/DreamcastPeripheralTests
+
+	$(HOST_CXX) -std=c++17 -Wall -Wextra -Werror -Isrc tests/native/DreamcastCameraBatchTests.cpp src/platform/dreamcast/DreamcastGeometryPipeline.cpp -o $(BUILD_ROOT)/DreamcastCameraBatchTests
+	$(BUILD_ROOT)/DreamcastCameraBatchTests
+	$(HOST_CXX) -std=c++17 -Wall -Wextra -Werror -Isrc -Itests/native/pcm-stubs -Itests/native/stubs tests/native/DreamcastPcmStreamTests.cpp -o $(BUILD_ROOT)/DreamcastPcmStreamTests
+	$(BUILD_ROOT)/DreamcastPcmStreamTests
+	$(HOST_CXX) -std=c++17 -Wall -Wextra -Werror -Isrc tests/native/DreamcastHvidTests.cpp -o $(BUILD_ROOT)/DreamcastHvidTests
+ifneq ($(strip $(HVID_TEST_FILE)),)
+	$(BUILD_ROOT)/DreamcastHvidTests "$(HVID_TEST_FILE)"
+endif
+
 clean:
 	-rm -rf "$(OBJ_ROOT)" "$(ELF)" "$(MAP)"

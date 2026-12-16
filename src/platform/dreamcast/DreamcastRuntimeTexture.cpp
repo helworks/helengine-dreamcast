@@ -1,6 +1,5 @@
 #include "DreamcastRuntimeTexture.hpp"
 
-#if defined(HELENGINE_DREAMCAST_HAS_GENERATED_CORE)
 
 #include "DreamcastTextureFormat.hpp"
 #include "DreamcastPaletteAllocator.hpp"
@@ -43,23 +42,15 @@ const char* cookedTextureStatusName(CookedTextureStatus status) noexcept {
 
 } // namespace
 
-DreamcastRuntimeTexture::DreamcastRuntimeTexture() : ::RuntimeTexture() {
-}
-
-DreamcastRuntimeTexture::~DreamcastRuntimeTexture() {
+DreamcastTexture::~DreamcastTexture() {
     releaseVideoMemory();
 }
 
-void DreamcastRuntimeTexture::Dispose() {
-    releaseVideoMemory();
-    ::RuntimeTexture::Dispose();
-}
-
-const SpriteTexture& DreamcastRuntimeTexture::spriteTexture() const noexcept {
+const SpriteTexture& DreamcastTexture::spriteTexture() const noexcept {
     return texture_;
 }
 
-void DreamcastRuntimeTexture::releaseVideoMemory() noexcept {
+void DreamcastTexture::releaseVideoMemory() noexcept {
     // TA registration can start rendering after a render-only wait. Drain in
     // this order before reusing either VRAM or a shared palette bank.
     if (texture_.vram != nullptr || paletteFirst_ >= 0) {
@@ -79,10 +70,9 @@ void DreamcastRuntimeTexture::releaseVideoMemory() noexcept {
     texture_ = SpriteTexture{};
 }
 
-DreamcastRuntimeTexture* DreamcastRuntimeTexture::CreateFromCooked(
-    const std::string& cookedAssetPath,
-    const std::uint8_t* bytes,
-    std::size_t length) {
+void DreamcastTexture::load(const std::string& cookedAssetPath,
+                            const std::uint8_t* bytes, std::size_t length) {
+    if (texture_.vram != nullptr) throw std::logic_error("Dreamcast texture already loaded");
     CookedTextureHeader header{};
     const CookedTextureStatus status = parseCookedTexture(bytes, length, header);
     if (status != CookedTextureStatus::Ok) {
@@ -109,7 +99,6 @@ DreamcastRuntimeTexture* DreamcastRuntimeTexture::CreateFromCooked(
 
     const std::size_t pixelBytes = header.pixelBytes;
 
-    auto texture = std::unique_ptr<DreamcastRuntimeTexture>(new DreamcastRuntimeTexture());
     pvr_ptr_t vram = pvr_mem_malloc(pixelBytes);
     if (vram == nullptr) {
         throw std::runtime_error("Dreamcast video memory allocation of " +
@@ -117,18 +106,18 @@ DreamcastRuntimeTexture* DreamcastRuntimeTexture::CreateFromCooked(
                                  std::to_string(pvr_mem_available()) + " bytes available): " +
                                  cookedAssetPath);
     }
-    texture->texture_.vram = vram;
-    texture->texture_.paddedSide = header.paddedSide;
-    texture->texture_.usedWidth = header.usedWidth;
-    texture->texture_.usedHeight = header.usedHeight;
-    texture->texture_.textureFormat = header.textureFormat;
-    texture->texture_.mipmaps = header.mipmaps;
+    texture_.vram = vram;
+    texture_.paddedSide = header.paddedSide;
+    texture_.usedWidth = header.usedWidth;
+    texture_.usedHeight = header.usedHeight;
+    texture_.textureFormat = header.textureFormat;
+    texture_.mipmaps = header.mipmaps;
 
     if (header.paletteEntries != 0) {
         const int first = paletteAllocator.allocate(header.paletteEntries);
         if (first < 0) throw std::runtime_error("Dreamcast palette RAM exhausted: " + cookedAssetPath);
-        texture->paletteFirst_ = first;
-        texture->paletteEntries_ = header.paletteEntries;
+        paletteFirst_ = first;
+        paletteEntries_ = header.paletteEntries;
         // ARGB8888 is a global register: all banks must use the same interpretation.
         pvr_set_pal_format(PVR_PAL_ARGB8888);
         const std::uint8_t* palette = bytes + kCookedTextureHeaderBytes + pixelBytes;
@@ -137,17 +126,35 @@ DreamcastRuntimeTexture* DreamcastRuntimeTexture::CreateFromCooked(
             const std::uint32_t argb = (std::uint32_t{color[3]} << 24) | (std::uint32_t{color[0]} << 16) | (std::uint32_t{color[1]} << 8) | color[2];
             pvr_set_pal_entry(static_cast<unsigned>(first) + entry, argb);
         }
-        texture->texture_.textureFormat |= header.paletteEntries == 16 ? PVR_TXRFMT_4BPP_PAL(first / 16) : PVR_TXRFMT_8BPP_PAL(first / 256);
+        texture_.textureFormat |= header.paletteEntries == 16 ? PVR_TXRFMT_4BPP_PAL(first / 16) : PVR_TXRFMT_8BPP_PAL(first / 256);
     }
 
     // The payload is already twiddled; this is a plain byte copy.
     pvr_txr_load(bytes + kCookedTextureHeaderBytes, vram, pixelBytes);
 
-    texture->set_Width(static_cast<int32_t>(header.usedWidth));
-    texture->set_Height(static_cast<int32_t>(header.usedHeight));
-    return texture.release();
 }
 
-} // namespace helengine::dreamcast
+#if defined(HELENGINE_DREAMCAST_HAS_GENERATED_CORE)
+DreamcastRuntimeTexture::DreamcastRuntimeTexture() : ::RuntimeTexture() {}
+DreamcastRuntimeTexture::~DreamcastRuntimeTexture() = default;
 
+void DreamcastRuntimeTexture::Dispose() {
+    native_.releaseVideoMemory();
+    ::RuntimeTexture::Dispose();
+}
+
+const SpriteTexture& DreamcastRuntimeTexture::spriteTexture() const noexcept {
+    return native_.spriteTexture();
+}
+
+DreamcastRuntimeTexture* DreamcastRuntimeTexture::CreateFromCooked(
+    const std::string& cookedAssetPath, const std::uint8_t* bytes, std::size_t length) {
+    auto texture = std::unique_ptr<DreamcastRuntimeTexture>(new DreamcastRuntimeTexture());
+    texture->native_.load(cookedAssetPath, bytes, length);
+    texture->set_Width(texture->spriteTexture().usedWidth);
+    texture->set_Height(texture->spriteTexture().usedHeight);
+    return texture.release();
+}
 #endif
+
+} // namespace helengine::dreamcast

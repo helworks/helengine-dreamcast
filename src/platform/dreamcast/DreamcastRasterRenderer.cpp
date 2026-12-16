@@ -218,7 +218,7 @@ bool DreamcastRasterRenderer::initialize(const VideoState& video,
     params.opb_sizes[1] = PVR_BINSIZE_0;
     params.opb_sizes[2] = PVR_BINSIZE_16;
     params.opb_sizes[3] = PVR_BINSIZE_0;
-    params.opb_sizes[4] = PVR_BINSIZE_0;
+    params.opb_sizes[4] = config.punchThroughGeometry ? PVR_BINSIZE_16 : PVR_BINSIZE_0;
     params.vertex_buf_size = static_cast<int>(kConservativeVertexBufferBytes);
     params.dma_enabled = 0;
     params.fsaa_enabled = 0;
@@ -240,7 +240,7 @@ bool DreamcastRasterRenderer::initialize(const VideoState& video,
     pvr_set_bg_color(0.015f, 0.020f, 0.040f);
 
     pvr_poly_cxt_t context{};
-    pvr_poly_cxt_col(&context, PVR_LIST_OP_POLY);
+    pvr_poly_cxt_col(&context, config.punchThroughGeometry ? PVR_LIST_PT_POLY : PVR_LIST_OP_POLY);
     // The geometry pipeline flips pixel Y. A fixed pose proves that the near
     // -Z green face is the counterclockwise screen winding for KOS; use
     // PVR_CULLING_CCW to cull the opposite back-facing winding. Diagnostics
@@ -507,7 +507,8 @@ bool DreamcastRasterRenderer::renderFrame(const GeometryFrame& geometry,
     pvr_set_bg_color(clampUnit(clearColor.r), clampUnit(clearColor.g), clampUnit(clearColor.b));
     pvr_scene_begin();
     bool sceneStarted = true;
-    if (pvr_list_begin(PVR_LIST_OP_POLY) != 0) {
+    const auto geometryList = config_.punchThroughGeometry ? PVR_LIST_PT_POLY : PVR_LIST_OP_POLY;
+    if (pvr_list_begin(geometryList) != 0) {
         dbglog(DBG_ERROR, "DreamcastRasterRenderer: pvr_list_begin failed\n");
         pvr_scene_finish();
         renderer_detail::setDiagnosticError(kDiagnosticErrorSubmission);
@@ -526,7 +527,7 @@ bool DreamcastRasterRenderer::renderFrame(const GeometryFrame& geometry,
         alignas(32) pvr_poly_hdr_t header{};
         if (texture != nullptr) {
             pvr_poly_cxt_t context{};
-            pvr_poly_cxt_txr(&context, PVR_LIST_OP_POLY, static_cast<int>(texture->textureFormat),
+            pvr_poly_cxt_txr(&context, geometryList, static_cast<int>(texture->textureFormat),
                              texture->paddedSide, texture->paddedSide, texture->vram,
                              PVR_FILTER_BILINEAR);
             context.gen.culling = config_.disableCulling ? PVR_CULLING_NONE :
@@ -537,7 +538,7 @@ bool DreamcastRasterRenderer::renderFrame(const GeometryFrame& geometry,
             context.gen.specular = false;
             context.gen.fog_type = PVR_FOG_DISABLE;
             context.gen.color_clamp = false;
-            context.gen.alpha = false;
+            context.gen.alpha = config_.punchThroughGeometry;
             context.fmt.color = PVR_CLRFMT_ARGBPACKED;
             context.fmt.uv = false; // 32-bit floating UV, matching VertexPacket.
             context.fmt.modifier = false;
@@ -548,7 +549,8 @@ bool DreamcastRasterRenderer::renderFrame(const GeometryFrame& geometry,
             context.blend.src_enable = false;
             context.blend.dst_enable = false;
             context.txr.alpha = false;
-            context.txr.env = PVR_TXRENV_MODULATE;
+            // KOS encodes txr.alpha as "ignore texture alpha". Keep it clear.
+            context.txr.env = config_.punchThroughGeometry ? PVR_TXRENV_MODULATEALPHA : PVR_TXRENV_MODULATE;
             context.txr.mipmap = texture->mipmaps ? PVR_MIPMAP_ENABLE : PVR_MIPMAP_DISABLE;
             pvr_poly_compile(&header, &context);
             ok = pvr_prim(&header, sizeof(header)) == 0;

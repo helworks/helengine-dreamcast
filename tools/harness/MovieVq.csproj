@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <OutputType>Exe</OutputType>
+    <UseAppHost>false</UseAppHost>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="MovieVq.cs" />
+    <Compile Include="../../builder/DreamcastTextureVectorQuantizer.cs;../../builder/DreamcastTextureFormat.cs" />
+    <Compile Include="../../../helengine/engine/helengine.editor/content/texture/DreamcastPvrPixelCodec.cs" />
+    <Compile Include="../../../helengine/engine/helengine.core/assets/raw/TextureAssetAlphaPrecision.cs" />
+  </ItemGroup>
+</Project>

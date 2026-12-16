@@ -81,7 +81,7 @@ struct GeometryFrame {
     // Actual ordinary scenes top out at 2002 input triangles. Two parallel
     // near/far planes emit at most three triangles per input (6006 total).
     static constexpr std::uint16_t kMaxTriangles = 8192;
-    static constexpr std::uint8_t kMaxBatches = 32;
+    static constexpr std::uint8_t kMaxBatches = 64; // Up to 1024 textured quads in 64-vertex meshes.
     ProjectedTriangle triangles[kMaxTriangles];
     std::uint16_t triangleCount;
     std::uint16_t rejectedTriangleCount;

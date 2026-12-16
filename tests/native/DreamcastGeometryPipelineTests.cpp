@@ -78,6 +78,26 @@ void CenteredTriangleProjectsToViewportCenter() {
     EXPECT(frame.triangles[0].vertices[2].z == 0.25f);
 }
 
+void InteriorAndCrossingTrianglesShareOneFrame() {
+    constexpr const char* testName = "InteriorAndCrossingTrianglesShareOneFrame";
+    const SourceVertex vertices[] = {
+        {{-1, -1, 4}, kWhite, {}, 0, 0}, {{1, -1, 4}, kWhite, {}, 1, 0},
+        {{0, 1, 4}, kWhite, {}, 0, 1}, {{0, 1, 101}, kWhite, {}, 1, 1},
+    };
+    const TriangleIndex indices[] = {{0,1,3}, {0,1,2}};
+    GeometryFrame frame{};
+    const MeshView mesh{vertices,4,indices,2,false,true};
+    EXPECT(helengine::dreamcast::processGeometry(mesh,identityMatrix(),defaultConfig(),frame)
+           == GeometryStatus::Ok);
+    EXPECT(frame.triangleCount == 3 && frame.clippedTriangleCount == 1);
+    EXPECT(frame.triangles[2].vertices[1].u == 1 && frame.triangles[2].vertices[2].v == 1);
+    frame.triangleCount = GeometryFrame::kMaxTriangles;
+    frame.emittedVertexCount = frame.triangleCount * 3;
+    EXPECT(helengine::dreamcast::appendGeometry({vertices,4,indices+1,1,false,true},
+           identityMatrix(),defaultConfig(),frame) == GeometryStatus::OutputCapacityExceeded);
+    EXPECT(frame.overflow && frame.triangleCount == 0 && frame.emittedVertexCount == 0);
+}
+
 void FartherDepthProducesSmallerQ() {
     constexpr const char* testName = "FartherDepthProducesSmallerQ";
     const SourceVertex nearVertices[] = {
@@ -457,6 +477,7 @@ void NonFiniteMatrixIsReported() {
 
 int main() {
     CenteredTriangleProjectsToViewportCenter();
+    InteriorAndCrossingTrianglesShareOneFrame();
     FartherDepthProducesSmallerQ();
     OneOutsideNearPlaneEmitsTwoTriangles();
     TwoOutsideNearPlaneEmitsOneTriangle();

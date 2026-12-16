@@ -231,6 +231,25 @@ GeometryStatus appendGeometry(const MeshView& mesh,
             }
         }
 
+        // Most triangles are wholly inside the depth range. Avoid both
+        // polygon copies, duplicate clipping passes and fan construction.
+        // Keep the clipper's coincident-vertex rule, including the closing edge.
+        if (!clipped) {
+            const ProjectedTriangle triangle{{projectVertex(input[0], config, focalLength),
+                                              projectVertex(input[1], config, focalLength),
+                                              projectVertex(input[2], config, focalLength)}};
+            if (!finite(triangle) || !(std::fabs(projectedArea(triangle)) > kProjectedAreaEpsilon) ||
+                sameVertex(input[0], input[1]) || sameVertex(input[1], input[2]) ||
+                sameVertex(input[2], input[0])) {
+                ++output.rejectedTriangleCount;
+                continue;
+            }
+            if (output.triangleCount == GeometryFrame::kMaxTriangles)
+                return fail(GeometryStatus::OutputCapacityExceeded);
+            output.triangles[output.triangleCount++] = triangle;
+            continue;
+        }
+
         ClipVertex polygonA[kClipVertexCapacity]{};
         ClipVertex polygonB[kClipVertexCapacity]{};
         std::uint8_t polygonACount = 3;

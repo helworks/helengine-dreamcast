@@ -1,10 +1,9 @@
 #pragma once
 
-#if defined(HELENGINE_DREAMCAST_HAS_GENERATED_CORE)
-
 #include "DreamcastRasterRenderer.hpp"
-
+#if defined(HELENGINE_DREAMCAST_HAS_GENERATED_CORE)
 #include "RuntimeTexture.hpp"
+#endif
 
 #include <cstddef>
 #include <cstdint>
@@ -12,19 +11,25 @@
 
 namespace helengine::dreamcast {
 
-/// A cooked texture resident in PVR video memory.
-///
-/// The generated RuntimeTexture base carries only Width, Height, IsEngineOwned
-/// and IsDisposed; it has no native handle, so the video-memory allocation has
-/// to live in a subclass. The handle is kept as an embedded SpriteTexture -
-/// exactly the member set (vram, paddedSide, usedWidth, usedHeight) this
-/// resource is specified to hold - so the raster stage can be handed
-/// `&texture->spriteTexture()` directly as an AuthoredSpriteState::texture
-/// without a second, parallel struct having to be built and kept in sync.
-///
-/// Width and Height on the base are the *used* extent, not the padded side:
-/// engine code reasons about the real image size, and the power-of-two square
-/// the PVR requires is a storage detail that only the raster stage needs.
+/// Shared DCTX upload and fenced retirement for native and generated hosts.
+class DreamcastTexture {
+public:
+    DreamcastTexture() = default;
+    ~DreamcastTexture();
+    DreamcastTexture(const DreamcastTexture&) = delete;
+    DreamcastTexture& operator=(const DreamcastTexture&) = delete;
+    void load(const std::string& path, const std::uint8_t* bytes, std::size_t length);
+    void releaseVideoMemory() noexcept;
+    const SpriteTexture& spriteTexture() const noexcept;
+
+private:
+    SpriteTexture texture_{};
+    int paletteFirst_ = -1;
+    unsigned paletteEntries_ = 0;
+};
+
+#if defined(HELENGINE_DREAMCAST_HAS_GENERATED_CORE)
+/// The generated Width and Height describe the used rectangle of the PVR texture.
 class DreamcastRuntimeTexture final : public ::RuntimeTexture {
 public:
     /// Parses a legacy or native DCTX buffer, allocates video and palette memory,
@@ -61,16 +66,8 @@ public:
 private:
     DreamcastRuntimeTexture();
 
-    /// Releases the video memory allocation, if one is still held.
-    void releaseVideoMemory() noexcept;
-
-    SpriteTexture texture_{};
-    /// First entry reserved in the shared PVR palette, or -1 for a direct-color texture.
-    int paletteFirst_ = -1;
-    /// Number of entries owned until disposal.
-    unsigned paletteEntries_ = 0;
+    DreamcastTexture native_;
 };
+#endif
 
 } // namespace helengine::dreamcast
-
-#endif

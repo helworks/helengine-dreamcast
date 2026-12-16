@@ -5,6 +5,8 @@
 #include <cstdlib>
 #include <vector>
 #define PVR_LIST_OP_POLY 0
+#define PVR_LIST_PT_POLY 4
+#define PVR_TXRENV_MODULATEALPHA 3
 #define PVR_LIST_TR_POLY 2
 #define PVR_BINSIZE_0 0
 #define PVR_BINSIZE_16 16
@@ -45,6 +47,7 @@ inline pvr_init_params_t pvr_default_params{};
 struct pvr_stats_t {std::size_t vtx_buffer_used_max=0;std::uint64_t frame_last_time=0,reg_last_time=0,rnd_last_time=0;};
 namespace fake_pvr {
  inline unsigned scenes=0,finishes=0,clears=0,lists=0,frees=0,uploads=0;
+ inline int lastList=-1;
  inline int readyResult=0,renderResult=0,bufferBytes=0;
  inline std::vector<pvr_vertex_t> vertices;
  inline std::vector<pvr_poly_hdr_t> headers;
@@ -58,7 +61,7 @@ inline int pvr_wait_ready(){fake_pvr::fences.push_back('T');return fake_pvr::rea
 inline int pvr_wait_render_done(){fake_pvr::fences.push_back('R');return fake_pvr::renderResult;}
 inline void pvr_scene_begin(){++fake_pvr::scenes;}
 inline int pvr_scene_finish(){++fake_pvr::finishes;return 0;}
-inline int pvr_list_begin(int){++fake_pvr::lists;return 0;}
+inline int pvr_list_begin(int list){fake_pvr::lastList=list;++fake_pvr::lists;return 0;}
 inline int pvr_list_finish(){return 0;}
 inline void pvr_poly_cxt_col(pvr_poly_cxt_t* p,int){*p={};}
 inline void pvr_poly_cxt_txr(pvr_poly_cxt_t* p,int,int,int,int,void* base,int){*p={};p->txr.enable=1;p->txr.base=base;}
